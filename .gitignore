@@ -1,0 +1,9 @@
+.env*
+node_modules/
+.next/
+backend/target/
+.admin-hash*
+
+!.env.example
+.vercel/
+*.log

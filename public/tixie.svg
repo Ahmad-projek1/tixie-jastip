@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 320">
+<defs>
+<g id="heart"><path fill="#f682a5" d="M0 8C-20-9-6-17 0-9C6-17 20-9 0 8"/></g>
+<g id="star"><path fill="#fff8cb" stroke="#ed9b65" stroke-width="2" d="M0-16 Q2-2 12 0Q2 2 0 16Q-2 2-12 0Q-2-2 0-16Z"/></g>
+<g id="bag" stroke="#774258" stroke-width="3.5" stroke-linejoin="round"><path d="M25 22V0a20 20 0 0 1 40 0v22" fill="none"/><path fill="currentColor" d="M0 14h95l10 104H-6Z"/><path fill="#fff" opacity=".5" d="M77 14h18l10 104H76Z"/><path d="M19 24v8a20 20 0 0 0 40 0v-8" fill="none"/></g>
+</defs>
+<path fill="white" opacity=".67" d="M0 320Q25 272 83 286Q107 208 200 259L459 260Q491 187 544 244Q550 205 600 203V320Z"/>
+<path fill="none" stroke="#e685a4" stroke-width="2.5" stroke-dasharray="6 7" stroke-linecap="round" d="M0 140C100 180 160 26 93 73S145 163 238 98M380 90Q450 126 500 71"/>
+<g transform="translate(493 65) rotate(-28)" stroke="#754255" stroke-width="3" stroke-linejoin="round"><path fill="white" d="M0 0L-9-24H1L14-9H66Q98 0 66 8H14Z"/><path fill="#ff94b6" d="M52 1L25 29H14L27 1M30-9L17-31H29L53-9"/></g>
+<use href="#bag" color="#c4adf8" transform="translate(118 171) rotate(-13) scale(1.24)"/>
+<ellipse cx="321" cy="300" rx="215" ry="13" fill="#e995af" opacity=".42"/>
+<g stroke="#63384a" stroke-width="4.5" fill="#fffdf8" stroke-linecap="round">
+<path d="M227 177C204 162 206 106 257 87C220-17 297-17 302 77L330 78C356-20 424 13 370 96C411 117 409 167 386 184C353 214 251 207 227 177Z"/>
+<path stroke="#ffbbcb" stroke-width="13" d="M275 72L265 44M352 73L368 46"/>
+<path fill="none" d="M292 147q7 11 15 0q7 11 14 0M307 147v-4"/>
+<g fill="#63384a"><ellipse cx="267" cy="132" rx="4" ry="6"/><ellipse cx="348" cy="132" rx="4" ry="6"/></g>
+<g fill="#ffaac3" stroke="none"><ellipse cx="250" cy="151" rx="15" ry="9"/><ellipse cx="366" cy="151" rx="15" ry="9"/></g>
+<path fill="#fa7099" d="M363 87Q405 43 400 108Q397 121 362 96Q321 118 333 66Q338 54 363 87Z"/><circle fill="#ffb2c6" cx="363" cy="91" r="11"/>
+<path fill="#f98cb0" stroke-linejoin="round" d="M190 179L434 179L415 300H207Z"/>
+<path fill="#ffc1d3" d="M209 300L190 179H220L239 300Z"/>
+<path fill="none" d="M267 210a50 45 0 0 0 100 0"/>
+<ellipse cx="247" cy="177" rx="23" ry="18"/><ellipse cx="383" cy="177" rx="23" ry="18"/>
+</g>
+<use href="#bag" color="#ffe19d" transform="translate(426 174) rotate(9) scale(.97)"/>
+<use href="#heart" transform="translate(458 251) scale(1.3)"/>
+<use href="#heart" transform="translate(186 63) rotate(-15) scale(1.3)"/>
+<use href="#heart" transform="translate(538 163) rotate(22)"/>
+<use href="#star" x="443" y="120"/><use href="#star" x="0" y="235" transform="translate(70)"/><use href="#star" x="206" y="115"/>
+</svg>
