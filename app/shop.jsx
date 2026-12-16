@@ -100,7 +100,7 @@ export default function Shop({ products, phone, ads, rent, content }) {
   const buy = (p) =>
     wa(
       [
-        "Halo Kak tixie.jastip! Saya ingin " +
+        "Halo Kak TIXIE'S! Saya ingin " +
           (rent
             ? "menyewa"
             : p.status === "Pre-Order"
@@ -141,7 +141,7 @@ export default function Shop({ products, phone, ads, rent, content }) {
                 strokeLinecap="round"
               />
             </svg>
-            tixie<span>.jastip</span>
+            TIXIE<span>&apos;S</span>
           </a>
           <label className="flex items-center gap-3 bg-[#fcf9fa] rounded-full px-5 h-11 flex-1 max-md:basis-full max-md:order-3 max-w-xl border border-[#f0e6ea]">
             <Search size={19} color="#a38e98" />
@@ -163,7 +163,7 @@ export default function Shop({ products, phone, ads, rent, content }) {
           </button>
           <a
             href={wa(
-              "Halo Kak tixie.jastip! Saya ingin bertanya tentang layanan " +
+              "Halo Kak TIXIE'S! Saya ingin bertanya tentang layanan " +
                 (rent ? "rental powerbank" : "jastip"),
             )}
             className="cs"
@@ -351,7 +351,7 @@ export default function Shop({ products, phone, ads, rent, content }) {
           <div className="grid gap-7 sm:grid-cols-3 py-10">
             <div>
               <a className="brand" href="#">
-                tixie<span>.jastip</span>
+                TIXIE<span>&apos;S</span>
               </a>
               <p>{rent ? "Sewa powerbank" : "Titip belanja"}, tanpa ribet!</p>
             </div>
@@ -374,7 +374,7 @@ export default function Shop({ products, phone, ads, rent, content }) {
               <a
                 className="mt-3 flex items-center gap-2 w-fit"
                 href={wa(
-                  "Halo Kak tixie.jastip! Saya ingin bertanya tentang layanan " +
+                  "Halo Kak TIXIE'S! Saya ingin bertanya tentang layanan " +
                     (rent ? "rental powerbank" : "jastip"),
                 )}
               >
@@ -387,7 +387,7 @@ export default function Shop({ products, phone, ads, rent, content }) {
             </div>
           </div>
           <div className="border-t border-white/15 py-5 flex items-center justify-between text-xs">
-            © {new Date().getFullYear()} tixie.jastip
+            © {new Date().getFullYear()} TIXIE'S
             <a href="#">Kembali ke atas ↑</a>
           </div>
         </div>

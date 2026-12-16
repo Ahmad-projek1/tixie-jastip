@@ -125,7 +125,7 @@ export default function Admin() {
         >
           <div className="flex justify-between items-center">
             <a href="/" className="brand">
-              tixie<span>.jastip</span>
+              TIXIE<span>&apos;S</span>
             </a>
             <LockKeyhole />
           </div>
@@ -173,7 +173,7 @@ export default function Admin() {
     <main className="manage wrap max-w-5xl pb-14">
       <div className="flex items-center justify-between py-6 gap-3 flex-wrap">
         <a href="/" className="brand">
-          tixie<span>.jastip</span>
+          TIXIE<span>&apos;S</span>
         </a>
         <a
           href={rent ? "/rental" : "/"}

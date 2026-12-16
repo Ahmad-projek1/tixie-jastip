@@ -1,3 +1,4 @@
+import {ready} from "../ready";
 import { cookies } from "next/headers";
 import {
   randomBytes,
@@ -17,6 +18,7 @@ const setup = () =>
   !fs.existsSync(file);
 const active = (id) => sessions.get(id) > Date.now();
 export async function GET() {
+  if(!ready()) return json({error:"Panel belum aktif."},503);
   const id = (await cookies()).get("tixieAdmin")?.value;
   if (!active(id)) return json({ setup: setup() });
   const [products, ads, rentals, rentalads] = await Promise.all(
@@ -31,6 +33,7 @@ export async function GET() {
   return json({ products, ads, rentals, rentalads });
 }
 export async function POST(req) {
+  if(!ready()) return json({error:"Panel belum aktif."},503);
   if (req.headers.get("x-tixie") !== "1") return json({}, 403);
   const jar = await cookies(),
     id = jar.get("tixieAdmin")?.value;

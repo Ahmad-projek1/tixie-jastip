@@ -1,4 +1,4 @@
-# tixie.jastip
+# TIXIE'S
 
 ## Preview
 Node 22+, npm ci, npm run dev. Tanpa RUST_API, katalog memakai app/sample.json. Foto contoh dari DummyJSON, ilustrasi SVG lokal. Ganti seluruh data, hak penggunaan foto, tarif, varian, dan ketentuan PO sebelum rilis. Harga contoh sama untuk semua varian.
