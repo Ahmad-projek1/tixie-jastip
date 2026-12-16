@@ -30,10 +30,15 @@ async fn catalog(
     }
     let mut list: Vec<Value> = if let Ok(url) = config("SUPABASE_URL") {
         let key = config("SUPABASE_SERVICE_KEY")?;
-        let rows: Vec<Value> = reqwest::Client::new()
+        let request = reqwest::Client::new()
             .get(format!("{url}/rest/v1/{kind}?select=sku,item"))
-            .header("apikey", &key)
-            .bearer_auth(&key)
+            .header("apikey", &key);
+        let request = if key.starts_with("sb_secret_") {
+            request
+        } else {
+            request.bearer_auth(&key)
+        };
+        let rows: Vec<Value> = request
             .send()
             .await
             .map_err(|_| BAD)?
@@ -146,7 +151,7 @@ async fn change(
                     .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
         })
         .ok_or(StatusCode::BAD_REQUEST)?;
-    let item = &data["item"];
+    let mut item = data["item"].clone();
     let delete = data["delete"] == true;
     if !delete && !item.is_object() {
         return Err(StatusCode::BAD_REQUEST);
@@ -154,6 +159,46 @@ async fn change(
     if let Ok(url) = config("SUPABASE_URL") {
         let key = config("SUPABASE_SERVICE_KEY")?;
         let http = reqwest::Client::new();
+        if !delete {
+            if let Some(image) = item["image"].as_str().filter(|s| s.starts_with("data:")) {
+                use base64::Engine;
+                let (mime, payload) = image
+                    .strip_prefix("data:")
+                    .and_then(|s| s.split_once(";base64,"))
+                    .ok_or(StatusCode::BAD_REQUEST)?;
+                let ext = match mime {
+                    "image/webp" => "webp",
+                    "image/jpeg" => "jpg",
+                    "image/png" => "png",
+                    _ => return Err(StatusCode::BAD_REQUEST),
+                };
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(payload)
+                    .map_err(|_| StatusCode::BAD_REQUEST)?;
+                let stamp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_err(|_| BAD)?
+                    .as_nanos();
+                let path = format!("tixies-images/{kind}/{stamp}.{ext}");
+                let request = http
+                    .post(format!("{url}/storage/v1/object/{path}"))
+                    .header("apikey", &key)
+                    .header("Content-Type", mime)
+                    .body(bytes);
+                let request = if key.starts_with("sb_secret_") {
+                    request
+                } else {
+                    request.bearer_auth(&key)
+                };
+                request
+                    .send()
+                    .await
+                    .map_err(|_| BAD)?
+                    .error_for_status()
+                    .map_err(|_| BAD)?;
+                item["image"] = json!(format!("{url}/storage/v1/object/public/{path}"));
+            }
+        }
         let base = format!("{url}/rest/v1/{kind}");
         let req = if delete {
             http.delete(format!("{base}?sku=eq.{id}"))
@@ -162,9 +207,13 @@ async fn change(
                 .header("Prefer", "resolution=merge-duplicates")
                 .json(&json!({"sku":id,"item":item}))
         };
-        req.header("apikey", &key)
-            .bearer_auth(key)
-            .send()
+        let req = req.header("apikey", &key);
+        let req = if key.starts_with("sb_secret_") {
+            req
+        } else {
+            req.bearer_auth(key)
+        };
+        req.send()
             .await
             .map_err(|_| BAD)?
             .error_for_status()
@@ -176,7 +225,7 @@ async fn change(
                 .await
                 .map_err(|_| BAD)?;
         } else {
-            c.execute(&format!("insert into {kind}(sku,item) values($1,$2) on conflict(sku) do update set item=excluded.item"),&[&id,item]).await.map_err(|_|BAD)?;
+            c.execute(&format!("insert into {kind}(sku,item) values($1,$2) on conflict(sku) do update set item=excluded.item"),&[&id,&item]).await.map_err(|_|BAD)?;
         }
     }
     Ok(StatusCode::NO_CONTENT)
