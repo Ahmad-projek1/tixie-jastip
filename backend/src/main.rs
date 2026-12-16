@@ -118,12 +118,17 @@ async fn main() {
             .await
             .unwrap();
     }
-    let server = tokio::net::TcpListener::bind(var("BIND").unwrap_or("127.0.0.1:4200".into()))
-        .await
-        .unwrap();
+    let server = tokio::net::TcpListener::bind(var("BIND").unwrap_or_else(|_| {
+        var("PORT")
+            .map(|port| format!("0.0.0.0:{port}"))
+            .unwrap_or_else(|_| "127.0.0.1:4200".into())
+    }))
+    .await
+    .unwrap();
     axum::serve(
         server,
         Router::new()
+            .route("/health", get(|| async { "ok" }))
             .route("/{kind}", get(catalog).post(change))
             .route("/notify", post(notify)),
     )
