@@ -1,14 +1,14 @@
-import {ready} from "../ready";
+import { ready } from "../ready";
 import { cookies } from "next/headers";
 import {
   randomBytes,
+  createHmac,
   scryptSync,
   timingSafeEqual,
   randomUUID,
 } from "node:crypto";
 import fs from "node:fs";
-const sessions = new Map(),
-  attempts = [];
+const attempts = [];
 const file = ".admin-hash";
 const json = (data, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -16,9 +16,24 @@ const setup = () =>
   !process.env.ADMIN_PASSWORD &&
   process.env.ADMIN_SETUP === "local" &&
   !fs.existsSync(file);
-const active = (id) => sessions.get(id) > Date.now();
+// The signed cookie can be checked by any Vercel instance.
+function sign(payload) {
+  return createHmac("sha256", process.env.CATALOG_TOKEN)
+    .update("tixies/admin/v1:")
+    .update(process.env.ADMIN_PASSWORD || "local")
+    .update(":" + payload)
+    .digest("hex");
+}
+function active(id) {
+  if (!id || !/^\d{13}\.[a-f0-9]{32}\.[a-f0-9]{64}$/.test(id)) return false;
+  const [expires, nonce, mac] = id.split(".");
+  return (
+    Number(expires) > Date.now() &&
+    timingSafeEqual(Buffer.from(mac), Buffer.from(sign(expires + "." + nonce)))
+  );
+}
 export async function GET() {
-  if(!ready()) return json({error:"Panel belum aktif."},503);
+  if (!ready()) return json({ error: "Panel belum aktif." }, 503);
   const id = (await cookies()).get("tixieAdmin")?.value;
   if (!active(id)) return json({ setup: setup() });
   const [products, ads, rentals, rentalads] = await Promise.all(
@@ -33,14 +48,13 @@ export async function GET() {
   return json({ products, ads, rentals, rentalads });
 }
 export async function POST(req) {
-  if(!ready()) return json({error:"Panel belum aktif."},503);
+  if (!ready()) return json({ error: "Panel belum aktif." }, 503);
   if (req.headers.get("x-tixie") !== "1") return json({}, 403);
   const jar = await cookies(),
     id = jar.get("tixieAdmin")?.value;
   const { action, password, kind, record } = await req.json();
   if (action === "logout") {
-    sessions.delete(id);
-    jar.delete("tixieAdmin");
+    jar.set("tixieAdmin", "", { path: "/kelola", maxAge: 0, httpOnly: true });
     return json({});
   }
   if (action === "login" || action === "setup") {
@@ -78,8 +92,9 @@ export async function POST(req) {
         { error: "Kata sandi salah atau akun belum disiapkan." },
         401,
       );
-    const key = randomBytes(32).toString("hex");
-    sessions.set(key, Date.now() + 8 * 3600000);
+    const payload =
+      Date.now() + 8 * 3600000 + "." + randomBytes(16).toString("hex");
+    const key = payload + "." + sign(payload);
     jar.set("tixieAdmin", key, {
       httpOnly: true,
       secure: !req.nextUrl.hostname.includes("localhost"),
