@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import {
   Heart,
   Headset,
+  LockKeyhole,
   Search,
   ScrollText,
   ArrowUpRight,
@@ -143,35 +144,46 @@ export default function Shop({ products, phone, ads, rent, content }) {
             </svg>
             TIXIE<span>&apos;S</span>
           </a>
-          <label className="flex items-center gap-3 bg-[#fcf9fa] rounded-full px-5 h-11 flex-1 max-md:basis-full max-md:order-3 max-w-xl border border-[#f0e6ea]">
-            <Search size={19} color="#a38e98" />
-            <input
-              className="w-full outline-none text-sm"
-              type="search"
-              placeholder="Cari produk favoritmu..."
-              value={q}
-              onChange={(e) => Q(e.target.value)}
-            />
-          </label>
-          <button
-            onClick={() => open(null)}
-            className="flex gap-2 items-center text-sm font-semibold"
-          >
-            <ScrollText size={19} />{" "}
-            <span className="hidden lg:inline">{termsTitle}</span>
-            <span className="lg:hidden">{rent ? "Sewa" : "Info PO"}</span>
-          </button>
-          <a
-            href={wa(
-              "Halo Kak TIXIE'S! Saya ingin bertanya tentang layanan " +
-                (rent ? "rental powerbank" : "jastip"),
-            )}
-            className="cs"
-          >
-            <Headset size={19} />
-            <span className="hidden sm:inline">Customer Service</span>
-            <span className="sm:hidden">CS</span>
-          </a>
+          <div className="flex items-center gap-3 md:gap-5 flex-1 min-w-0 max-md:basis-full max-md:order-3">
+            <label className="flex items-center gap-3 bg-[#fcf9fa] rounded-full px-5 h-11 flex-1 min-w-0 border border-[#f0e6ea]">
+              <Search size={19} color="#a38e98" />
+              <input
+                className="w-full outline-none text-sm"
+                type="search"
+                placeholder="Cari produk favoritmu..."
+                value={q}
+                onChange={(e) => Q(e.target.value)}
+              />
+            </label>
+            <button
+              onClick={() => open(null)}
+              className="flex gap-2 items-center text-sm font-semibold"
+            >
+              <ScrollText size={19} />{" "}
+              <span className="hidden lg:inline">{termsTitle}</span>
+              <span className="lg:hidden">{rent ? "Sewa" : "Info PO"}</span>
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <a
+              href={wa(
+                "Halo Kak TIXIE'S! Saya ingin bertanya tentang layanan " +
+                  (rent ? "rental powerbank" : "jastip"),
+              )}
+              className="cs"
+            >
+              <Headset size={19} />
+              <span className="hidden sm:inline">Customer Service</span>
+              <span className="sm:hidden">CS</span>
+            </a>
+            <a
+              href="/kelola"
+              className="cs border border-pink-300"
+              style={{ background: "#fff7fb", color: "#23171e" }}
+            >
+              <LockKeyhole size={16} aria-hidden="true" /> Admin
+            </a>
+          </div>
         </div>
       </header>
       <Nav rent={rent} group={group} />
