@@ -1,4 +1,6 @@
-import { ready } from "../ready";
+import { ready, isLocalPreview } from "../ready";
+import sample from "../../sample.json";
+import demo from "../../demo.json";
 import { cookies } from "next/headers";
 import {
   randomBytes,
@@ -32,7 +34,41 @@ function active(id) {
     timingSafeEqual(Buffer.from(mac), Buffer.from(sign(expires + "." + nonce)))
   );
 }
+const localRentals = [
+  {
+    id: "rental-demo-1",
+    name: "Anker PowerCore 10.000 mAh PD",
+    price: 35000,
+    status: "Tersedia",
+    variants: ["10.000 mAh", "Fast Charge 22.5W"],
+    image: "193.png",
+    date: "2026-05-25",
+    color: "#fce5eb",
+    demo: true,
+  },
+  {
+    id: "rental-demo-2",
+    name: "Baseus Bipow 20.000 mAh",
+    price: 50000,
+    status: "Tersedia",
+    variants: ["20.000 mAh", "USB-C PD 20W"],
+    image: "174.png",
+    date: "2026-05-24",
+    color: "#e5f3f7",
+    demo: true,
+  },
+];
+
 export async function GET() {
+  if (isLocalPreview()) {
+    return json({
+      localPreview: true,
+      products: sample.map((p, i) => ({ ...p, id: p.id || `sample-${i + 1}` })),
+      ads: demo.ads || [],
+      rentals: demo.rentals?.length ? demo.rentals : localRentals,
+      rentalads: demo.rentalads || [],
+    });
+  }
   if (!ready()) return json({ error: "Panel belum aktif." }, 503);
   const id = (await cookies()).get("tixieAdmin")?.value;
   if (!active(id)) return json({ setup: setup() });
@@ -48,6 +84,10 @@ export async function GET() {
   return json({ products, ads, rentals, rentalads });
 }
 export async function POST(req) {
+  if (isLocalPreview()) {
+    const body = await req.json().catch(() => ({}));
+    return json({ ok: true, localPreview: true, ...body });
+  }
   if (!ready()) return json({ error: "Panel belum aktif." }, 503);
   if (req.headers.get("x-tixie") !== "1") return json({}, 403);
   const jar = await cookies(),
