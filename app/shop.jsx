@@ -18,9 +18,47 @@ import {
   ArrowDown,
   Flower,
 } from "lucide-react";
-const money = (x) => "Rp" + x.toLocaleString("id-ID");
+const formatIDR = (amount) =>
+  new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0,
+  }).format(amount || 0);
 const filters = ["Semua", "Tersedia", "Pre-Order", "Tidak Tersedia"];
 const photo = (p) => (p.image.includes(":") ? p.image : "/" + p.image);
+const statusBadgeClass = (status) => {
+  if (status === "Tersedia")
+    return "bg-emerald-50 text-emerald-800 border border-emerald-200";
+  if (status === "Pre-Order")
+    return "bg-pink-500 text-white";
+  return "bg-zinc-100 text-zinc-600 border border-zinc-200";
+};
+
+function ProductImage({ src, alt, className = "" }) {
+  const [broken, setBroken] = useState(false);
+  if (broken || !src) {
+    return (
+      <div
+        className={`flex flex-col items-center justify-center bg-pink-50 text-pink-400 select-none ${className}`}
+        aria-label={alt || "Gambar produk"}
+      >
+        <ShoppingBag size={28} strokeWidth={1.5} />
+        <span className="text-[11px] font-medium text-pink-500 mt-1">
+          TIXIE&apos;S
+        </span>
+      </div>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setBroken(true)}
+      className={className}
+    />
+  );
+}
 export default function Shop({ products, phone, ads, rent, content }) {
   const today = () =>
     new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
@@ -114,8 +152,8 @@ export default function Shop({ products, phone, ads, rent, content }) {
         "Jumlah: " + n,
         rent && "Mulai sewa: " + start,
         rent && "Durasi: " + days + " hari",
-        rent && "Tarif per unit per hari: " + money(p.price),
-        "Subtotal: " + money(p.price * n * (rent ? days : 1)),
+        rent && "Tarif per unit per hari: " + formatIDR(p.price),
+        "Subtotal: " + formatIDR(p.price * n * (rent ? days : 1)),
         rent
           ? "Mohon cek unit pada tanggal tersebut dan konfirmasi lokasi pengambilan."
           : "Bisa dibantu cek ketersediaan dan ongkirnya? Terima kasih!",
@@ -187,32 +225,41 @@ export default function Shop({ products, phone, ads, rent, content }) {
         </div>
       </header>
       <Nav rent={rent} group={group} />
-      <main className="wrap pb-16">
-        <section className="hero relative overflow-hidden rounded-[26px] mt-7">
+      <main className="wrap pb-16 overflow-x-hidden">
+        <section className="relative overflow-hidden rounded-2xl bg-pink-50 border border-pink-100 p-6 sm:p-10 mt-6">
           {ad ? (
-            <div className="grid sm:grid-cols-2 gap-5 items-center">
+            <div className="grid sm:grid-cols-2 gap-6 items-center">
               <div className="min-w-0 break-words">
-                <h1 style={{ fontSize: "clamp(30px,4vw,52px)" }}>{ad.name}</h1>
-                <p className="my-4 max-w-full!">{ad.description}</p>
-                <a className="primary" href={ad.link || "#katalog"}>
-                  {ad.link ? "Lihat Promo" : "Lihat Katalog"}{" "}
-                  <ArrowUpRight size={16} />
+                <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-zinc-900">
+                  {ad.name}
+                </h1>
+                <p className="my-3 text-sm sm:text-base text-zinc-600 leading-relaxed">
+                  {ad.description}
+                </p>
+                <a
+                  className="inline-flex items-center justify-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white font-medium rounded-xl text-sm px-5 min-h-[44px] active:scale-95 transition-all"
+                  href={ad.link || "#katalog"}
+                >
+                  {ad.link ? "Lihat Promo" : "Lihat Katalog"}
+                  <ArrowUpRight size={16} strokeWidth={1.75} />
                 </a>
               </div>
-              <img
-                src={photo(ad)}
-                alt={ad.name}
-                className="w-full h-56 object-contain rounded-xl"
-              />
+              <div className="rounded-xl overflow-hidden bg-white/80 border border-pink-100 p-3">
+                <ProductImage
+                  src={photo(ad)}
+                  alt={ad.name}
+                  className="w-full h-52 sm:h-60 object-contain rounded-lg"
+                />
+              </div>
               {ads.length > 1 && (
-                <div className="sm:col-span-2 flex justify-center gap-2">
+                <div className="sm:col-span-2 flex justify-center gap-2 pt-1">
                   {ads.map((x, i) => (
                     <button
                       key={x.id}
                       aria-label={"Iklan " + (i + 1)}
                       className={
-                        "rounded-full h-3 " +
-                        (slide === i ? "w-6 bg-black" : "w-3 bg-white")
+                        "rounded-full h-2.5 transition-all " +
+                        (slide === i ? "w-6 bg-zinc-900" : "w-2.5 bg-pink-200")
                       }
                       onClick={() => setSlide(i)}
                     />
@@ -221,32 +268,36 @@ export default function Shop({ products, phone, ads, rent, content }) {
               )}
             </div>
           ) : (
-            <>
-              {" "}
-              <img
-                className="art"
-                src={rent ? "/rental.svg" : "/tixie.svg"}
-                alt=""
-              />
-              <div className="relative z-10">
-                <h1>
+            <div className="grid sm:grid-cols-2 gap-6 items-center">
+              <div className="relative z-10 min-w-0">
+                <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-zinc-900">
                   {rent ? "Sewa powerbank," : "Titip belanja,"}
                   <br />
-                  <span>tanpa ribet!</span>
+                  <span className="text-pink-600">tanpa ribet</span>
                 </h1>
-                <p className="my-4 text-sm md:text-base">
+                <p className="my-3 text-sm sm:text-base text-zinc-600 leading-relaxed">
                   {rent
                     ? "Pilih kapasitas dan tanggal, lalu cek unit via WhatsApp."
-                    : "Pilih produk favoritmu, langsung pesan lewat WhatsApp."}
+                    : "Titip merchandise resmi & sewa powerbank anti lowbat pas konser."}
                 </p>
-                <a className="primary" href="#katalog">
-                  <ShoppingBag size={18} />
+                <a
+                  className="inline-flex items-center justify-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white font-medium rounded-xl text-sm px-5 min-h-[44px] active:scale-95 transition-all"
+                  href="#katalog"
+                >
+                  <ShoppingBag size={18} strokeWidth={1.75} />
                   Lihat Katalog
-                  <ArrowDown size={16} />
+                  <ArrowDown size={16} strokeWidth={1.75} />
                 </a>
               </div>
-            </>
-          )}{" "}
+              <div className="hidden sm:flex justify-end">
+                <img
+                  className="w-64 h-48 object-contain"
+                  src={rent ? "/rental.svg" : "/tixie.svg"}
+                  alt=""
+                />
+              </div>
+            </div>
+          )}
         </section>
         <section id="katalog" className="pt-9">
           <div className="flex items-center justify-between">
@@ -283,43 +334,70 @@ export default function Shop({ products, phone, ads, rent, content }) {
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 md:gap-x-6 gap-y-9">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
             {list.map((p) => (
-              <article key={p.id || p.image} className="relative">
-                <button
-                  className="w-full group text-left"
+              <article
+                key={p.id || p.image}
+                className="relative bg-white rounded-2xl border border-pink-100/70 p-3 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col"
+              >
+                <div
+                  className="aspect-square rounded-xl overflow-hidden bg-pink-50/40 relative cursor-pointer group"
                   onClick={() => open(p)}
                 >
-                  <div className="pic" style={{ background: p.color }}>
-                    <img
-                      src={photo(p)}
-                      alt={p.name}
-                      className="group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <span className={"badge b" + filters.indexOf(p.status)}>
-                      {p.status}
-                    </span>
-                  </div>
-                  <h3 className="font-bold mt-3 text-sm md:text-base">
-                    {p.name}
-                  </h3>
-                  <strong>
-                    {money(p.price)}
-                    {rent && " / hari"}
-                  </strong>
-                  {p.demo && <small className="px-2">Contoh tarif</small>}
-                </button>
+                  <ProductImage
+                    src={photo(p)}
+                    alt={p.name}
+                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+                  />
+                  <span
+                    className={
+                      "absolute top-2 left-2 rounded-full px-2.5 py-0.5 text-xs font-medium " +
+                      statusBadgeClass(p.status)
+                    }
+                  >
+                    {p.status}
+                  </span>
+                </div>
                 <button
                   aria-label={"Favorit " + p.name}
                   aria-pressed={saved.includes(p.name)}
                   onClick={() => favorite(p)}
-                  className="heart"
+                  className="absolute top-4 right-4 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-white/90 border border-pink-100 text-zinc-700 hover:text-pink-600 transition-colors"
                 >
                   <Heart
                     size={18}
-                    fill={saved.includes(p.name) ? "#f5709f" : "none"}
+                    strokeWidth={1.75}
+                    fill={saved.includes(p.name) ? "#EC4899" : "none"}
+                    className={saved.includes(p.name) ? "text-pink-500" : ""}
                   />
                 </button>
+                <div className="mt-3 flex-1 flex flex-col">
+                  <h3 className="text-sm sm:text-base font-semibold text-zinc-900 line-clamp-2">
+                    {p.name}
+                  </h3>
+                  <div className="mt-1.5 flex items-baseline gap-1.5">
+                    <strong className="text-base sm:text-lg font-bold text-zinc-950 font-mono tracking-tight tabular-nums">
+                      {formatIDR(p.price)}
+                    </strong>
+                    {rent && (
+                      <span className="text-xs text-zinc-500">/ hari</span>
+                    )}
+                  </div>
+                  {p.demo && (
+                    <small className="text-xs text-zinc-500 mt-0.5">
+                      Contoh tarif
+                    </small>
+                  )}
+                  <button
+                    onClick={() => open(p)}
+                    className="mt-3 w-full bg-zinc-900 hover:bg-zinc-800 text-white font-medium rounded-xl text-xs sm:text-sm min-h-[44px] px-3 flex items-center justify-center gap-1.5 active:scale-95 transition-all"
+                  >
+                    <ShoppingBag size={15} strokeWidth={1.75} />
+                    {p.status === "Tidak Tersedia"
+                      ? "Lihat Detail"
+                      : "Beli / Detail"}
+                  </button>
+                </div>
               </article>
             ))}
           </div>
@@ -473,7 +551,7 @@ export default function Shop({ products, phone, ads, rent, content }) {
                 <small>{item.status}</small>
                 <h2>{item.name}</h2>
                 <strong>
-                  {money(item.price)}
+                  {formatIDR(item.price)}
                   {rent && " / hari"}
                 </strong>
                 {item.status === "Pre-Order" && (
@@ -541,8 +619,8 @@ export default function Shop({ products, phone, ads, rent, content }) {
                       <button aria-label="Tambah" onClick={() => N(n + 1)}>
                         <Plus size={17} />
                       </button>
-                      <b className="ml-auto">
-                        {money(item.price * n * (rent ? days : 1))}
+                      <b className="ml-auto font-mono tabular-nums">
+                        {formatIDR(item.price * n * (rent ? days : 1))}
                       </b>
                     </div>
                     <a
