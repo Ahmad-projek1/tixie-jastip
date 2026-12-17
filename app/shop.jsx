@@ -14,6 +14,7 @@ import {
   Plus,
   Minus,
   ShoppingBag,
+  BatteryCharging,
   MessageCircle,
   ArrowDown,
   Flower,
@@ -24,6 +25,18 @@ const formatIDR = (amount) =>
     currency: "IDR",
     maximumFractionDigits: 0,
   }).format(amount || 0);
+
+// Hitung durasi sewa berbasis hari kalender (inklusif, minimal 1 hari)
+const calculateRentalDays = (startDateStr, endDateStr) => {
+  if (!startDateStr || !endDateStr) return 1;
+  const start = new Date(startDateStr);
+  const end = new Date(endDateStr);
+  start.setHours(0, 0, 0, 0);
+  end.setHours(0, 0, 0, 0);
+  const diffTime = end.getTime() - start.getTime();
+  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+  return diffDays > 0 ? diffDays : 1;
+};
 const filters = ["Semua", "Tersedia", "Pre-Order", "Tidak Tersedia"];
 const photo = (p) => (p.image.includes(":") ? p.image : "/" + p.image);
 const statusBadgeClass = (status) => {
@@ -63,7 +76,8 @@ export default function Shop({ products, phone, ads, rent, content }) {
   const today = () =>
     new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
   const [start, Start] = useState(""),
-    [days, Days] = useState(1);
+    [end, End] = useState("");
+  const rentalDays = rent ? calculateRentalDays(start, end) : 1;
   const invite = content.find(
     (x) =>
       x.section === "group" &&
@@ -109,8 +123,9 @@ export default function Shop({ products, phone, ads, rent, content }) {
     localStorage.setItem(storage, JSON.stringify(next));
   }
   function open(p) {
-    Start(today());
-    Days(1);
+    const t = today();
+    Start(t);
+    End(t);
     I(p);
     P(!p);
     V(p?.variants[0] || "");
@@ -139,24 +154,20 @@ export default function Shop({ products, phone, ads, rent, content }) {
   const buy = (p) =>
     wa(
       [
-        "Halo Kak TIXIE'S! Saya ingin " +
-          (rent
-            ? "menyewa"
-            : p.status === "Pre-Order"
-              ? "pre-order"
-              : "membeli") +
-          " produk ini:",
-        "Produk: " + p.name,
-        v && "Varian: " + v,
-        "Status: " + p.status,
-        "Jumlah: " + n,
-        rent && "Mulai sewa: " + start,
-        rent && "Durasi: " + days + " hari",
-        rent && "Tarif per unit per hari: " + formatIDR(p.price),
-        "Subtotal: " + formatIDR(p.price * n * (rent ? days : 1)),
+        "*FORMAT PESANAN TIXIE'S*",
+        "- Layanan: " + (rent ? "Powerbank Rental" : "Jastip"),
+        "- Produk: " + p.name,
+        v && "- Varian/Spesifikasi: " + v,
+        "- Status: " + p.status,
+        "- Jumlah Unit: " + n,
+        rent && "- Tanggal Mulai: " + start,
+        rent && "- Tanggal Selesai: " + end,
+        rent && "- Durasi Sewa: " + rentalDays + " hari",
+        rent && "- Tarif per Hari: " + formatIDR(p.price),
+        "- Estimasi Total: " + formatIDR(p.price * n * rentalDays),
         rent
-          ? "Mohon cek unit pada tanggal tersebut dan konfirmasi lokasi pengambilan."
-          : "Bisa dibantu cek ketersediaan dan ongkirnya? Terima kasih!",
+          ? "\nMohon cek ketersediaan unit pada tanggal tersebut dan konfirmasi lokasi pengambilan."
+          : "\nBisa dibantu cek ketersediaan dan ongkirnya? Terima kasih!",
       ]
         .filter(Boolean)
         .join("\n"),
@@ -375,6 +386,14 @@ export default function Shop({ products, phone, ads, rent, content }) {
                   <h3 className="text-sm sm:text-base font-semibold text-zinc-900 line-clamp-2">
                     {p.name}
                   </h3>
+                  {rent && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2.5 py-0.5 text-[11px] font-medium">
+                        <BatteryCharging size={12} strokeWidth={2} />
+                        {p.variants?.[0] || "10.000 mAh"}
+                      </span>
+                    </div>
+                  )}
                   <div className="mt-1.5 flex items-baseline gap-1.5">
                     <strong className="text-base sm:text-lg font-bold text-zinc-950 font-mono tracking-tight tabular-nums">
                       {formatIDR(p.price)}
@@ -579,69 +598,77 @@ export default function Shop({ products, phone, ads, rent, content }) {
                       </div>
                     )}
                     {rent && (
-                      <div className="manage grid gap-3 mt-4">
-                        <label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 bg-pink-50/60 border border-pink-100 rounded-xl p-3">
+                        <label className="flex flex-col gap-1 text-xs font-medium text-zinc-700">
                           Mulai sewa
                           <input
                             type="date"
                             min={today()}
                             value={start}
-                            onChange={(e) => Start(e.target.value)}
+                            onChange={(e) => {
+                              const nextStart = e.target.value;
+                              Start(nextStart);
+                              if (!end || end < nextStart) {
+                                End(nextStart);
+                              }
+                            }}
+                            className="min-h-[44px] rounded-lg border border-pink-200 bg-white px-3 text-sm text-zinc-900"
                           />
                         </label>
-                        <label>
-                          Durasi (hari)
+                        <label className="flex flex-col gap-1 text-xs font-medium text-zinc-700">
+                          Selesai sewa
                           <input
-                            type="number"
-                            min="1"
-                            step="1"
-                            value={days}
-                            onChange={(e) =>
-                              Days(
-                                e.target.value === ""
-                                  ? ""
-                                  : Number(e.target.value),
-                              )
-                            }
+                            type="date"
+                            min={start || today()}
+                            value={end}
+                            onChange={(e) => {
+                              const nextEnd = e.target.value;
+                              End(nextEnd < start ? start : nextEnd);
+                            }}
+                            className="min-h-[44px] rounded-lg border border-pink-200 bg-white px-3 text-sm text-zinc-900"
                           />
                         </label>
+                        <div className="sm:col-span-2 flex items-center justify-between text-xs text-zinc-600 pt-1">
+                          <span>Durasi sewa (inklusif)</span>
+                          <span className="font-semibold text-zinc-900 font-mono">
+                            {rentalDays} hari
+                          </span>
+                        </div>
                       </div>
                     )}
                     <div className="flex items-center gap-3 my-5">
                       Jumlah
                       <button
                         aria-label="Kurangi"
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border border-pink-100"
                         onClick={() => N(Math.max(n - 1, 1))}
                       >
                         <Minus size={17} />
                       </button>
-                      {n}
-                      <button aria-label="Tambah" onClick={() => N(n + 1)}>
+                      <span className="font-mono font-semibold">{n}</span>
+                      <button
+                        aria-label="Tambah"
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border border-pink-100"
+                        onClick={() => N(n + 1)}
+                      >
                         <Plus size={17} />
                       </button>
-                      <b className="ml-auto font-mono tabular-nums">
-                        {formatIDR(item.price * n * (rent ? days : 1))}
+                      <b className="ml-auto font-mono tabular-nums text-zinc-950">
+                        {formatIDR(item.price * n * rentalDays)}
                       </b>
                     </div>
                     <a
-                      className="primary w-full justify-center"
+                      className="inline-flex items-center justify-center gap-2 w-full bg-zinc-900 hover:bg-zinc-800 text-white font-medium rounded-xl text-sm min-h-[44px] px-4 active:scale-95 transition-all"
                       href={
-                        rent &&
-                        (!start ||
-                          start < today() ||
-                          !Number.isInteger(days) ||
-                          days < 1)
+                        rent && (!start || !end || start < today())
                           ? undefined
                           : buy(item)
                       }
                     >
                       <MessageCircle size={19} />
                       {rent
-                        ? !start ||
-                          start < today() ||
-                          !Number.isInteger(days) ||
-                          days < 1
-                          ? "Periksa tanggal dan durasi"
+                        ? !start || !end || start < today()
+                          ? "Periksa tanggal sewa"
                           : "Sewa via WhatsApp"
                         : "Beli via WhatsApp"}
                       <ArrowUpRight size={18} />
