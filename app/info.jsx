@@ -115,27 +115,40 @@ export function Info({ rent, content, group, invite }) {
         <Radio size={17} />
         {invite ? "Ikuti Saluran WhatsApp" : "Minta tautan saluran WhatsApp"}
       </a>
-      <dialog ref={d} style={{ width: "min(90%,740px)" }}>
-        <button
-          aria-label="Tutup foto"
-          className="heart"
-          onClick={() => d.current.close()}
-        >
-          <X />
-        </button>
-        {active && (
-          <figure>
-            <img
-              className="w-full max-h-[70vh] object-contain"
-              src={picture(active)}
-              alt={active.name}
-            />
-            <figcaption className="p-5">
-              {active.demo && <small>Foto contoh · Unsplash</small>}
-              {active.name} {active.description}
-            </figcaption>
-          </figure>
-        )}
+      <dialog
+        ref={d}
+        className="backdrop:bg-zinc-950/40 backdrop:backdrop-blur-sm bg-transparent p-0 m-auto max-w-lg w-[calc(100%-2rem)] rounded-3xl"
+        onClick={(e) => {
+          if (e.target === d.current) d.current.close();
+        }}
+      >
+        <div className="rounded-3xl bg-white border border-pink-100 p-5 sm:p-6 w-full shadow-xl relative max-h-[90vh] overflow-y-auto">
+          <button
+            aria-label="Tutup foto"
+            className="absolute top-3 right-3 min-w-[44px] min-h-[44px] flex items-center justify-center p-2.5 rounded-full hover:bg-pink-50 text-zinc-500 hover:text-zinc-900 transition-colors"
+            onClick={() => d.current.close()}
+          >
+            <X size={20} />
+          </button>
+          {active && (
+            <figure>
+              <img
+                className="w-full max-h-[65vh] object-contain rounded-2xl bg-pink-50/40"
+                src={picture(active)}
+                alt={active.name}
+              />
+              <figcaption className="pt-4 text-sm text-zinc-700 leading-relaxed">
+                {active.demo && (
+                  <small className="block text-xs text-zinc-500 mb-1">
+                    Foto contoh · Unsplash
+                  </small>
+                )}
+                <strong className="text-zinc-900">{active.name}</strong>{" "}
+                {active.description}
+              </figcaption>
+            </figure>
+          )}
+        </div>
       </dialog>
     </>
   );

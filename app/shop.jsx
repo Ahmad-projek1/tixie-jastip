@@ -503,17 +503,18 @@ export default function Shop({ products, phone, ads, rent, content }) {
       </footer>
       <dialog
         ref={dialog}
+        className="backdrop:bg-zinc-950/40 backdrop:backdrop-blur-sm bg-transparent p-0 m-auto max-w-lg w-[calc(100%-2rem)] rounded-3xl"
         onClick={(e) => {
           if (e.target === dialog.current) dialog.current.close();
         }}
       >
-        <div className="p-6 relative">
+        <div className="rounded-3xl bg-white border border-pink-100 p-5 sm:p-7 w-full shadow-xl relative max-h-[90vh] overflow-y-auto">
           <button
-            className="heart"
+            className="absolute top-4 right-4 min-w-[44px] min-h-[44px] flex items-center justify-center p-2.5 rounded-full hover:bg-pink-50 text-zinc-500 hover:text-zinc-900 transition-colors"
             aria-label="Tutup"
             onClick={() => dialog.current.close()}
           >
-            <X size={19} />
+            <X size={20} />
           </button>
           {terms ? (
             <>
@@ -561,26 +562,71 @@ export default function Shop({ products, phone, ads, rent, content }) {
           ) : (
             item && (
               <>
-                <img
-                  src={photo(item)}
-                  alt=""
-                  className="h-48 w-full object-contain rounded-2xl mb-4"
-                  style={{ background: item.color }}
-                />
-                <small>{item.status}</small>
-                <h2>{item.name}</h2>
-                <strong>
-                  {formatIDR(item.price)}
-                  {rent && " / hari"}
-                </strong>
-                {item.status === "Pre-Order" && (
-                  <button
-                    className="block underline text-sm mt-3"
-                    onClick={() => P(true)}
+                <div className="aspect-square max-h-60 w-full rounded-2xl overflow-hidden bg-pink-50/40 border border-pink-100 mb-4 flex items-center justify-center">
+                  <ProductImage
+                    src={photo(item)}
+                    alt={item.name}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  <span
+                    className={
+                      "rounded-full px-2.5 py-0.5 text-xs font-medium " +
+                      statusBadgeClass(item.status)
+                    }
                   >
-                    Ketentuan Pre-Order
-                  </button>
+                    {item.status}
+                  </span>
+                  {rent && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2.5 py-0.5 text-xs font-medium">
+                      <BatteryCharging size={12} strokeWidth={2} />
+                      {item.variants?.[0] || "10.000 mAh"}
+                    </span>
+                  )}
+                </div>
+                <h2 className="text-lg sm:text-xl font-bold tracking-tight text-zinc-900">
+                  {item.name}
+                </h2>
+                <div className="mt-1 flex items-baseline gap-1.5">
+                  <strong className="text-lg sm:text-xl font-bold text-zinc-950 font-mono tracking-tight tabular-nums">
+                    {formatIDR(item.price)}
+                  </strong>
+                  {rent && <span className="text-xs text-zinc-500">/ hari</span>}
+                </div>
+                {item.description && (
+                  <p className="mt-3 text-sm text-zinc-600 leading-relaxed">
+                    {item.description}
+                  </p>
                 )}
+                <div className="mt-4 rounded-xl bg-pink-50/70 border border-pink-100 p-3 text-xs text-zinc-700 leading-relaxed">
+                  {rent ? (
+                    <>
+                      <strong className="block text-zinc-900 mb-0.5">
+                        Ketentuan Deposit &amp; Pengembalian Unit
+                      </strong>
+                      Wajib menyertakan identitas/deposit sesuai konfirmasi admin.
+                      Unit dikembalikan dalam kondisi baik sesuai jadwal yang
+                      disepakati.
+                    </>
+                  ) : (
+                    <>
+                      <strong className="block text-zinc-900 mb-0.5">
+                        Ketentuan PO &amp; Estimasi Pengiriman
+                      </strong>
+                      Estimasi tiba 2–4 minggu setelah penutupan PO. Harga belum
+                      termasuk ongkir lokal.{" "}
+                      {item.status === "Pre-Order" && (
+                        <button
+                          className="underline font-medium text-pink-600 ml-1"
+                          onClick={() => P(true)}
+                        >
+                          Baca selengkapnya
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
                 {item.status !== "Tidak Tersedia" && (
                   <>
                     {item.variants.length > 0 && (
