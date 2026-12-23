@@ -1,7 +1,10 @@
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/nunito";
 import "./style.css";
-export const metadata = { title: "TIXIE'S | Katalog Produk" };
+export const metadata = {
+  icons: { icon: "/logo.svg" },
+  title: "TIXIE'S | Jastip & Rental Powerbank",
+};
 export default function Layout({ children }) {
   return (
     <html lang="id">

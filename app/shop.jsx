@@ -1,741 +1,1217 @@
 "use client";
-import { Nav, Info } from "./info";
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
-  Heart,
-  Headset,
-  LockKeyhole,
-  Search,
-  ScrollText,
+  ArrowRight,
   ArrowUpRight,
-  ArrowDownUp,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  ShoppingBag,
+  ShoppingCart,
+  Search,
+  Headset,
+  ShieldUser,
   X,
   Plus,
   Minus,
-  ShoppingBag,
-  BatteryCharging,
+  Trash2,
+  Zap,
   MessageCircle,
-  ArrowDown,
-  Flower,
+  House,
+  BatteryCharging,
+  SlidersHorizontal,
+  Star,
+  ArrowUp,
 } from "lucide-react";
-const formatIDR = (amount) =>
-  new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(amount || 0);
+import { Sticker } from "./art";
+import { photo, fallback } from "./common";
+const services = ["Jastip", "Rental Powerbank"];
+const shortcuts = [
+  "Saluran WA",
+  "Cara Order",
+  "Campaign",
+  "Testimoni",
+  "Galeri",
+  "FAQ",
+];
+const contact = (phone) => (text) =>
+  "https://wa.me/" +
+  phone +
+  "?text=" +
+  encodeURIComponent("Halo, TIXIE'S! " + text);
 
-// Hitung durasi sewa berbasis hari kalender (inklusif, minimal 1 hari)
-const calculateRentalDays = (startDateStr, endDateStr) => {
-  if (!startDateStr || !endDateStr) return 1;
-  const start = new Date(startDateStr);
-  const end = new Date(endDateStr);
-  start.setHours(0, 0, 0, 0);
-  end.setHours(0, 0, 0, 0);
-  const diffTime = end.getTime() - start.getTime();
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
-  return diffDays > 0 ? diffDays : 1;
+const rp = (n) => "Rp" + n.toLocaleString("id-ID");
+const today = () =>
+  new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+const subtotal = ({ p, qty, days }) => p.price * qty * days;
+const sum = (rows) => rows.reduce((total, r) => total + subtotal(r), 0);
+const endDate = (date, days) => {
+  const last = new Date(
+    Date.parse(date + "T00:00:00Z") + (days - 1) * 86400000,
+  );
+  return Number.isFinite(last.getTime()) ? last.toISOString().slice(0, 10) : "";
 };
-const filters = ["Semua", "Tersedia", "Pre-Order", "Tidak Tersedia"];
-const photo = (p) => (p.image.includes(":") ? p.image : "/" + p.image);
-const statusBadgeClass = (status) => {
-  if (status === "Tersedia")
-    return "bg-emerald-50 text-emerald-800 border border-emerald-200";
-  if (status === "Pre-Order")
-    return "bg-pink-500 text-white";
-  return "bg-zinc-100 text-zinc-600 border border-zinc-200";
-};
-
-function ProductImage({ src, alt, className = "" }) {
-  const [broken, setBroken] = useState(false);
-  if (broken || !src) {
-    return (
-      <div
-        className={`flex flex-col items-center justify-center bg-pink-50 text-pink-400 select-none ${className}`}
-        aria-label={alt || "Gambar produk"}
-      >
-        <ShoppingBag size={28} strokeWidth={1.5} />
-        <span className="text-[11px] font-medium text-pink-500 mt-1">
-          TIXIE&apos;S
-        </span>
-      </div>
-    );
-  }
+const order = (wa, rows) =>
+  wa(
+    "Aku ingin konfirmasi pesanan ini.\n\n" +
+      rows
+        .map(({ p, qty, variant, date, days }, i) =>
+          [
+            `${i + 1}. [${p.rent ? "Rental" : p.status === "Pre-Order" ? "Pre-Order" : "Jastip"}] ${p.name}`,
+            variant && `${p.rent ? "Kabel" : "Varian"}: ${variant}`,
+            "Jumlah: " + qty,
+            p.rent &&
+              "Tanggal: " +
+                date +
+                " s.d. " +
+                endDate(date, days) +
+                " • " +
+                days +
+                " hari",
+            "Subtotal: " + rp(subtotal({ p, qty, days })),
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        )
+        .join("\n\n") +
+      "\n\nEstimasi total: " +
+      rp(sum(rows)) +
+      "\nMohon cek ketersediaan dan harga akhirnya, ya. Terima kasih!",
+  );
+const rentalTerms =
+  "Konfirmasikan stok, kabel, deposit, lokasi pengambilan, dan batas pengembalian dengan admin sebelum membayar. Tarif dihitung per hari termasuk tanggal mulai dan hari terakhir. Pengiriman pesan belum mengunci unit.";
+const po =
+  "Pre-order diproses setelah admin mengonfirmasi stok, harga akhir, dan pembayaran. Estimasi tiba mengikuti jadwal pemasok. Tanyakan batas pemesanan serta ketentuan pembatalan sebelum membayar.";
+const texts = [
+  [
+    "Pilih produk",
+    "Cek label stok atau pre-order. Pilih varian dan jumlah yang kamu mau.",
+    "Konfirmasi ke admin",
+    "Tekan Pesan via WhatsApp, periksa isi pesannya, lalu kirim.",
+    "Tunggu kabar",
+    "Admin akan mengonfirmasi ketersediaan, ongkir, dan cara pembayaran.",
+  ],
+  [
+    "Pilih powerbank",
+    "Cek kapasitas dan pilih kabel yang cocok dengan HP kamu.",
+    "Atur jadwal",
+    "Tentukan tanggal mulai, durasi, dan jumlah unit untuk melihat estimasi sewa.",
+    "Konfirmasi via WhatsApp",
+    "Sepakati ketersediaan, biaya, serta waktu pengambilan dan pengembalian bersama admin.",
+  ],
+];
+function useSaved(key) {
+  const [blocked, block] = useState(false),
+    [value, set] = useState([]),
+    [ready, init] = useState(false);
+  useEffect(() => {
+    try {
+      const rows = JSON.parse(localStorage.getItem("tixies-" + key));
+      set(Array.isArray(rows) ? rows : []);
+    } catch {
+      block(true);
+    }
+    init(true);
+  }, [key]);
+  useEffect(() => {
+    if (ready)
+      try {
+        localStorage.setItem("tixies-" + key, JSON.stringify(value));
+      } catch {
+        block(true);
+      }
+  }, [key, ready, value]);
+  return [value, set, blocked];
+}
+function Logo() {
   return (
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      onError={() => setBroken(true)}
-      className={className}
-    />
+    <a href="/" className="logo">
+      <img alt="" src="/logo.svg" />
+      TIXIE'S<span>♥</span>
+    </a>
   );
 }
-export default function Shop({ products, phone, ads, rent, content }) {
-  const today = () =>
-    new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
-  const [start, Start] = useState(""),
-    [end, End] = useState("");
-  const rentalDays = rent ? calculateRentalDays(start, end) : 1;
-  const invite = content.find(
-    (x) =>
-      x.section === "group" &&
-      /^https:\/\/(www\.)?whatsapp\.com\/channel\//.test(x.link),
-  )?.link;
-  const group =
-    invite ||
-    wa(
-      "Halo Kak, boleh minta tautan saluran WhatsApp " +
-        (rent ? "Rental Powerbank" : "Jastip") +
-        "?",
-    );
-  const storage = rent ? "tixie-rental" : "tixie";
-  const termsTitle = rent ? "Ketentuan Sewa" : "Ketentuan Pre-Order";
-
-  const [slide, setSlide] = useState(0);
-  const ad = [...ads].sort((a, b) => b.date.localeCompare(a.date))[slide];
+function Tag({ p }) {
+  return (
+    <span
+      className={
+        "tag " +
+        (p.status === "Tersedia"
+          ? "green"
+          : p.status === "Pre-Order"
+            ? "peach"
+            : "gray")
+      }
+    >
+      {p.status}
+    </span>
+  );
+}
+function Counter({ n, set, label }) {
+  return (
+    <div className="counter">
+      <button
+        aria-label={"Kurangi " + label}
+        disabled={n === 1}
+        onClick={() => set(n - 1)}
+      >
+        <Minus />
+      </button>
+      {n}
+      <button
+        aria-label={"Tambah " + label}
+        disabled={n >= 99}
+        onClick={() => set(n + 1)}
+      >
+        <Plus />
+      </button>
+    </div>
+  );
+}
+function WA({ href, children, disabled = false }) {
+  return (
+    <a
+      className="btn dark"
+      href={disabled ? undefined : href}
+      aria-disabled={disabled}
+      target="_blank"
+      rel="noreferrer"
+    >
+      <MessageCircle />
+      {children}
+      <ArrowUpRight />
+    </a>
+  );
+}
+function Dialog({ title, close, children }) {
+  const ref = useRef();
   useEffect(() => {
-    if (ads.length < 2) return;
-    const timer = setInterval(
-      () => setSlide((s) => (s + 1) % ads.length),
-      6500,
-    );
-    return () => clearInterval(timer);
-  }, [ads.length]);
-  const [q, Q] = useState(""),
-    [tab, T] = useState("Semua"),
-    [sort, S] = useState("Terbaru"),
-    [saved, F] = useState([]),
-    [item, I] = useState(null),
-    [v, V] = useState(""),
-    [n, N] = useState(1),
-    [terms, P] = useState(false);
-  const dialog = useRef();
-  useEffect(() => {
-    F(JSON.parse(localStorage.getItem(storage) || "[]"));
+    let d = ref.current;
+    d.showModal();
+    document.body.style.overflow = "hidden";
+    return () => {
+      d.close();
+      document.body.style.overflow = "";
+    };
   }, []);
-  function favorite(p) {
-    const next = saved.includes(p.name)
-      ? saved.filter((x) => x !== p.name)
-      : [...saved, p.name];
-    F(next);
-    localStorage.setItem(storage, JSON.stringify(next));
+  return (
+    <dialog
+      ref={ref}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === ref.current) close();
+      }}
+      aria-label={title}
+    >
+      <div className="panel">
+        <div className="flex justify-between items-center gap-2 mb-5">
+          <h3>{title}</h3>
+          <button className="round" onClick={close} aria-label="Tutup">
+            <X />
+          </button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+function Product({ p, add, wa }) {
+  let [qty, Q] = useState(1),
+    [days, D] = useState(1),
+    [date, T] = useState(""),
+    [variant, V] = useState(p.variants[0] || "");
+  let row = { p, qty, variant, days, date },
+    ok = !p.rent || date >= today();
+  return (
+    <div className="flow">
+      <div className="flex items-center gap-4">
+        <img
+          className="thumb"
+          src={photo(p.image)}
+          style={{ background: p.color }}
+          alt=""
+        />
+        <div>
+          <Tag p={p} />
+          <h4 className="my-2">{p.name}</h4>
+          <b>
+            {rp(p.price)}
+            {p.rent ? " / hari" : ""}
+          </b>
+        </div>
+      </div>
+      {p.status === "Tidak Tersedia" ? (
+        <WA href={wa("Kapan " + p.name + " tersedia lagi?")}>
+          Tanya ketersediaan
+        </WA>
+      ) : (
+        <>
+          {p.variants.length > 0 && (
+            <div>
+              <b>{p.rent ? "Jenis kabel" : "Varian"}</b>
+              <div className="flex gap-2 mt-2 flex-wrap">
+                {p.variants.map((v) => (
+                  <button
+                    key={v}
+                    className={"chip " + (v === variant ? "active" : "")}
+                    onClick={() => V(v)}
+                  >
+                    {v}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {p.rent && (
+            <>
+              <label>
+                Tanggal mulai sewa
+                <input
+                  type="date"
+                  aria-label="Tanggal mulai sewa"
+                  min={today()}
+                  value={date}
+                  onChange={(e) => T(e.target.value)}
+                />
+              </label>
+              {date && date >= today() && (
+                <label>
+                  Hari terakhir sewa
+                  <input
+                    type="date"
+                    min={date}
+                    max={endDate(date, 99)}
+                    value={endDate(date, days)}
+                    onChange={(e) => {
+                      const delta =
+                        (Date.parse(e.target.value) - Date.parse(date)) /
+                        86400000;
+                      if (delta >= 0 && delta < 99) D(delta + 1);
+                    }}
+                  />
+                </label>
+              )}
+              <div className="row">
+                Durasi (hari)
+                <Counter n={days} set={D} label="durasi" />
+              </div>
+            </>
+          )}
+          <div className="row">
+            Jumlah {p.rent ? "unit" : "produk"}
+            <Counter n={qty} set={Q} label="jumlah" />
+          </div>
+          {p.rent && (
+            <details>
+              <summary>Ketentuan sewa</summary>
+              <p>{rentalTerms}</p>
+            </details>
+          )}
+          {p.status === "Pre-Order" && (
+            <details>
+              <summary>Ketentuan pre-order</summary>
+              <p>{po}</p>
+            </details>
+          )}
+          <div className="row border-t border-pink-100 pt-4">
+            Estimasi total <h4>{rp(subtotal(row))}</h4>
+          </div>
+          <p className="note">
+            {ok
+              ? p.rent
+                ? "Jadwal dan ketersediaan unit dikonfirmasi admin."
+                : "Belum termasuk ongkir. Harga akhir dikonfirmasi admin."
+              : "Pilih tanggal mulai hari ini atau setelahnya."}
+          </p>
+          <div className="flex gap-2">
+            <button
+              className="btn pale"
+              disabled={!ok}
+              onClick={() => add(row)}
+              aria-label="Tambah ke keranjang"
+            >
+              <ShoppingCart />
+              <Plus size={15} />
+            </button>
+            <WA disabled={!ok} href={ok ? order(wa, [row]) : undefined}>
+              {p.rent ? "Sewa" : "Pesan"} via WhatsApp
+            </WA>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+function Hero({ start, open, slides }) {
+  const target = start === 0 ? 2 : start - 1;
+  const [pos, I] = useState(
+    Math.max(
+      0,
+      slides.findIndex((x) => x.service === target),
+    ),
+  );
+  if (!slides.length) return null;
+  const s = slides[pos],
+    i = (s.service + 1) % 3;
+  return (
+    <section className={"hero slide" + i} aria-label="Pilihan layanan">
+      <div className="clouds" />
+      <div className="art">
+        <img className="decor" alt="" src="/doodles.svg" />
+        <img
+          className={s.image ? "customArt" : "bunny"}
+          src={s.image ? photo(s.image) : "/bunny.svg"}
+          alt=""
+        />
+      </div>
+      <div className="copy" key={s.id}>
+        <div className="eyebrow">
+          <span>♥</span> Your Shopping & Concert Bestie
+        </div>
+        <h1 className={s.name.length > 18 ? "longTitle" : ""}>
+          {s.name}
+          <br />
+          <em>{s.subtitle}</em>
+        </h1>
+        <p>{s.description}</p>
+        <div className="actions">
+          <a
+            className="btn dark"
+            href={
+              s.link ||
+              (i
+                ? i === start
+                  ? "#katalog"
+                  : i === 1
+                    ? "/jastip#katalog"
+                    : "/rental#katalog"
+                : "/jastip")
+            }
+          >
+            {i === 2 ? <BatteryCharging /> : <ShoppingBag />}
+            {s.link
+              ? "Lihat promo"
+              : i === 2
+                ? "Pilih Powerbank"
+                : i
+                  ? "Lihat Produk"
+                  : "Titip Belanja"}
+          </a>
+          {i ? (
+            <button
+              className="btn light"
+              onClick={() =>
+                i === 2 ? open("Cara Order", 1) : open("Request Jastip")
+              }
+            >
+              {i === 1 ? "Request Jastip" : "Cara Order"}
+              <ArrowRight />
+            </button>
+          ) : (
+            <a className="btn light" href="/rental">
+              <Zap fill="#ffdc6c" />
+              Sewa Powerbank
+            </a>
+          )}
+        </div>
+      </div>
+      {slides.length > 1 && (
+        <>
+          <div className="dots">
+            {slides.map((_, j) => (
+              <button
+                key={j}
+                aria-label={"Banner " + (j + 1)}
+                aria-current={pos === j}
+                onClick={() => I(j)}
+              />
+            ))}
+          </div>
+          <div className="arrows">
+            {[ChevronLeft, ChevronRight].map((Icon, j) => (
+              <button
+                className="round"
+                key={j}
+                onClick={() =>
+                  I((pos + (j ? 1 : -1) + slides.length) % slides.length)
+                }
+                aria-label={j ? "Banner berikutnya" : "Banner sebelumnya"}
+              >
+                <Icon />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+export default function Shop({ mode, data, phone }) {
+  const wa = contact(phone),
+    cs = wa("Aku mau tanya tentang layanan TIXIE'S.");
+  const all = data.product,
+    items = all.filter((x) => !x.rent),
+    rent = all.filter((x) => x.rent);
+  const home = mode === "home",
+    rental = mode === "rental",
+    svc = Number(rental);
+  const [modal, M] = useState(""),
+    [info, F] = useState(false),
+    [service, S] = useState(svc),
+    [type, B] = useState(svc),
+    [filter, L] = useState("Semua"),
+    [sort, O] = useState("Terbaru"),
+    [query, U] = useState(""),
+    [search, K] = useState(""),
+    [img, G] = useState(null),
+    [product, P] = useState(null),
+    [request, R] = useState("");
+  const [saved, save, saveError] = useSaved("favorites"),
+    [cart, setCart, cartError] = useSaved("cart");
+  const update = (rows) =>
+    setCart(
+      rows.map((row) => ({
+        ...row,
+        p: {
+          ...row.p,
+          image: row.p.image.startsWith("data:") ? "logo.svg" : row.p.image,
+        },
+      })),
+    );
+  const open = (m, override) => {
+    F(false);
+    B(override ?? (home ? service : svc));
+    M(m);
+    K("");
+  };
+  const show = (p) => {
+    P(p);
+    open("Detail " + (p.rent ? "sewa" : "produk"));
+  };
+  const toggle = (p) =>
+    save(
+      saved.includes(p.id) ? saved.filter((x) => x !== p.id) : [p.id, ...saved],
+    );
+  function add(row) {
+    const match = (r) =>
+      ["date", "variant", "days"].every((k) => r[k] === row[k]) &&
+      row.p.id === r.p.id;
+    update(
+      cart.some(match)
+        ? cart.map((r) => (match(r) ? { ...r, qty: r.qty + row.qty } : r))
+        : [...cart, row],
+    );
+    open("Keranjang");
   }
-  function open(p) {
-    const t = today();
-    Start(t);
-    End(t);
-    I(p);
-    P(!p);
-    V(p?.variants[0] || "");
-    N(1);
-    dialog.current.showModal();
-  }
-  function wa(message) {
-    return "https://wa.me/" + phone + "?text=" + encodeURIComponent(message);
-  }
-  const list = products
+  const content = (section) =>
+    data[section].filter((x) => home || x.service === svc);
+  const channel = data.group.find(
+    (x) =>
+      x.service === type &&
+      /^https:\/\/(www\.)?whatsapp\.com\/channel\//.test(x.link),
+  );
+  const steps = data.steps.filter((x) => x.service === type);
+  const promos = data.campaign.filter((x) => x.service === type);
+  const reviews = content("reviews"),
+    gallery = content("gallery");
+  const faq = [
+    ...content("faq"),
+    ...(!rental ? [{ name: "Apa ketentuan pre-order?", description: po }] : []),
+    {
+      name: "Apakah perlu membuat akun?",
+      description:
+        "Tidak. Pilih produk, cek rincian, lalu kirim pesan yang sudah disiapkan ke WhatsApp admin.",
+    },
+  ];
+  const catalogue = (service ? rent : items)
     .filter(
       (p) =>
-        (tab === "Semua" ||
-          (tab === "Favorit" ? saved.includes(p.name) : p.status === tab)) &&
-        p.name.toLowerCase().includes(q.trim().toLowerCase()),
+        (filter === "Semua" || filter === p.status) &&
+        p.name.toLowerCase().includes(query.toLowerCase().trim()),
     )
     .sort((a, b) =>
-      sort === "Terbaru"
-        ? b.date.localeCompare(a.date)
-        : sort === "Terlama"
-          ? a.date.localeCompare(b.date)
-          : sort === "Termurah"
-            ? a.price - b.price
-            : b.price - a.price,
+      sort === "Termurah"
+        ? a.price - b.price
+        : sort === "Termahal"
+          ? b.price - a.price
+          : (sort === "Terbaru" ? 1 : -1) *
+            (b.date || "").localeCompare(a.date || ""),
     );
-  const buy = (p) =>
-    wa(
-      [
-        "*FORMAT PESANAN TIXIE'S*",
-        "- Layanan: " + (rent ? "Powerbank Rental" : "Jastip"),
-        "- Produk: " + p.name,
-        v && "- Varian/Spesifikasi: " + v,
-        "- Status: " + p.status,
-        "- Jumlah Unit: " + n,
-        rent && "- Tanggal Mulai: " + start,
-        rent && "- Tanggal Selesai: " + end,
-        rent && "- Durasi Sewa: " + rentalDays + " hari",
-        rent && "- Tarif per Hari: " + formatIDR(p.price),
-        "- Estimasi Total: " + formatIDR(p.price * n * rentalDays),
-        rent
-          ? "\nMohon cek ketersediaan unit pada tanggal tersebut dan konfirmasi lokasi pengambilan."
-          : "\nBisa dibantu cek ketersediaan dan ongkirnya? Terima kasih!",
-      ]
-        .filter(Boolean)
-        .join("\n"),
+  const results = all.filter((p) =>
+    modal === "Favorit"
+      ? saved.includes(p.id)
+      : p.name.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+  const nav = [
+    ["Beranda", "/", House],
+    ["Jastip", "/jastip", ShoppingBag],
+    ["Rental Powerbank", "/rental", BatteryCharging],
+  ];
+  const navLinks = nav.map(([name, url, Icon], i) => (
+    <a
+      key={name}
+      className={i === (home ? 0 : svc + 1) ? "current" : ""}
+      href={url}
+    >
+      <Icon />
+      {name}
+    </a>
+  ));
+  const shortcutsClick = (s) => {
+    F(false);
+    M("");
+    if (shortcuts.slice(3).includes(s) && document.getElementById(s))
+      document.getElementById(s)?.scrollIntoView();
+    else open(s);
+  };
+  const tools = shortcuts.map((s, i) =>
+    (i === 3 && !reviews.length) || (i === 4 && !gallery.length) ? null : (
+      <button key={s} onClick={() => shortcutsClick(s)}>
+        <Sticker id={i} />
+        {s}
+      </button>
+    ),
+  );
+  const fave = (p) => (
+    <button
+      className={"round " + (saved.includes(p.id) ? "liked" : "")}
+      onClick={() => toggle(p)}
+      aria-label={"Favorit " + p.name}
+      aria-pressed={saved.includes(p.id)}
+    >
+      <Heart />
+    </button>
+  );
+  const tabs = (active, set) => (
+    <div className="tabs">
+      {services.map((name, i) => (
+        <button
+          key={name}
+          className={active === i ? "active" : ""}
+          onClick={() => set(i)}
+        >
+          {i ? <Zap /> : <ShoppingBag />}
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+  const badges = cart.reduce((a, r) => a + r.qty, 0);
+  const bag = (
+    <button
+      className="icon"
+      aria-label="Keranjang"
+      onClick={() => open("Keranjang")}
+    >
+      <ShoppingCart />
+      {badges > 0 && <sup>{badges}</sup>}
+    </button>
+  );
+  const favButton = (
+    <button
+      className="icon"
+      aria-label="Favorit"
+      onClick={() => open("Favorit")}
+    >
+      <Heart />
+      {saved.length > 0 && <sup>{saved.length}</sup>}
+    </button>
+  );
+  const stale = cart.some((r) => {
+    const p = all.find((p) => p.id === (r.p.id || r.p.image));
+    return (
+      !p ||
+      p.status === "Tidak Tersedia" ||
+      p.price !== r.p.price ||
+      p.name !== r.p.name ||
+      p.status !== r.p.status ||
+      (r.variant ? !p.variants.includes(r.variant) : p.variants.length > 0) ||
+      (p.rent && r.date < today())
     );
+  });
   return (
-    <>
-      <header className="border-b border-[#faedf1]">
-        <div className="wrap flex items-center justify-between gap-3 md:gap-7 flex-wrap py-4 md:py-5">
-          <a href="/" className="brand flex items-center">
-            <svg viewBox="0 0 50 50" width="44">
-              <path
-                d="M12 20C-2 -1 19 -6 21 16H28C32 -6 51 1 38 21C54 40 34 47 24 46S-3 38 12 20Z"
-                fill="#ffb2cd"
-                stroke="#de5686"
-                strokeWidth="2.5"
-              />
-              <path
-                d="M17 30v2m15-2v2m-11 3q3 4 6 0"
-                stroke="#602d42"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-            </svg>
-            TIXIE<span>&apos;S</span>
-          </a>
-          <div className="flex items-center gap-3 md:gap-5 flex-1 min-w-0 max-md:basis-full max-md:order-3">
-            <label className="flex items-center gap-3 bg-[#fcf9fa] rounded-full px-5 h-11 flex-1 min-w-0 border border-[#f0e6ea]">
-              <Search size={19} color="#a38e98" />
-              <input
-                className="w-full outline-none text-sm"
-                type="search"
-                placeholder="Cari produk favoritmu..."
-                value={q}
-                onChange={(e) => Q(e.target.value)}
-              />
-            </label>
-            <button
-              onClick={() => open(null)}
-              className="flex gap-2 items-center text-sm font-semibold"
-            >
-              <ScrollText size={19} />{" "}
-              <span className="hidden lg:inline">{termsTitle}</span>
-              <span className="lg:hidden">{rent ? "Sewa" : "Info PO"}</span>
-            </button>
-          </div>
-          <div className="flex items-center gap-2">
-            <a
-              href={wa(
-                "Halo Kak TIXIE'S! Saya ingin bertanya tentang layanan " +
-                  (rent ? "rental powerbank" : "jastip"),
+    <div onErrorCapture={fallback}>
+      {(saveError || cartError) && (
+        <p role="alert">
+          Browser tidak bisa menyimpan favorit atau keranjang. Perubahan hanya
+          berlaku di halaman ini.
+        </p>
+      )}
+      <header>
+        <div className="wrap top">
+          <Logo />
+          <nav>
+            {navLinks}
+            <div className="relative">
+              <button
+                className="more"
+                aria-expanded={info}
+                onClick={() => F(!info)}
+              >
+                Info <ChevronDown size={15} />
+              </button>
+              {info && (
+                <>
+                  <button
+                    aria-label="Tutup info"
+                    className="fixed inset-0"
+                    onClick={() => F(false)}
+                  />
+                  <div className="dropdown">{tools}</div>
+                </>
               )}
-              className="cs"
+            </div>
+          </nav>
+          <div className="utilities">
+            <button
+              className="icon"
+              aria-label="Cari"
+              onClick={() => open("Cari produk")}
             >
-              <Headset size={19} />
-              <span className="hidden sm:inline">Customer Service</span>
-              <span className="sm:hidden">CS</span>
-            </a>
+              <Search />
+            </button>
+            {favButton}
+            {bag}
+            <span className="sep" />
             <a
-              href="/kelola"
-              className="cs border border-pink-300"
-              style={{ background: "#fff7fb", color: "#23171e" }}
+              className="cs btn dark"
+              target="_blank"
+              rel="noreferrer"
+              href={cs}
             >
-              <LockKeyhole size={16} aria-hidden="true" /> Admin
+              <Headset />
+              CS
+            </a>
+            <a className="btn admin" href="/kelola">
+              <ShieldUser />
+              Admin
             </a>
           </div>
         </div>
       </header>
-      <Nav rent={rent} group={group} />
-      <main className="wrap pb-16 overflow-x-hidden">
-        <section className="relative overflow-hidden rounded-2xl bg-pink-50 border border-pink-100 p-6 sm:p-10 mt-6">
-          {ad ? (
-            <div className="grid sm:grid-cols-2 gap-6 items-center">
-              <div className="min-w-0 break-words">
-                <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-zinc-900">
-                  {ad.name}
-                </h1>
-                <p className="my-3 text-sm sm:text-base text-zinc-600 leading-relaxed">
-                  {ad.description}
-                </p>
-                <a
-                  className="inline-flex items-center justify-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white font-medium rounded-xl text-sm px-5 min-h-[44px] active:scale-95 transition-all"
-                  href={ad.link || "#katalog"}
-                >
-                  {ad.link ? "Lihat Promo" : "Lihat Katalog"}
-                  <ArrowUpRight size={16} strokeWidth={1.75} />
-                </a>
-              </div>
-              <div className="rounded-xl overflow-hidden bg-white/80 border border-pink-100 p-3">
-                <ProductImage
-                  src={photo(ad)}
-                  alt={ad.name}
-                  className="w-full h-52 sm:h-60 object-contain rounded-lg"
-                />
-              </div>
-              {ads.length > 1 && (
-                <div className="sm:col-span-2 flex justify-center gap-2 pt-1">
-                  {ads.map((x, i) => (
-                    <button
-                      key={x.id}
-                      aria-label={"Iklan " + (i + 1)}
-                      className={
-                        "rounded-full h-2.5 transition-all " +
-                        (slide === i ? "w-6 bg-zinc-900" : "w-2.5 bg-pink-200")
-                      }
-                      onClick={() => setSlide(i)}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
+      <main className="wrap">
+        <Hero slides={data.banner} start={home ? 0 : svc + 1} open={open} />
+        <section className="shortcuts" aria-label="Pintasan">
+          {tools}
+        </section>
+        <section className="blockSection" id="katalog">
+          <div className="heading">
+            <h2>
+              {home
+                ? "Pilihan Tixie"
+                : rental
+                  ? "Sewa Powerbank"
+                  : "Katalog Jastip"}
+              <i />
+            </h2>
+            {home ? (
+              <a href={service ? "/rental#katalog" : "/jastip#katalog"}>
+                Lihat semua <ArrowRight />
+              </a>
+            ) : (
+              <button
+                onClick={() => open(rental ? "Cara Order" : "Request Jastip")}
+              >
+                {rental ? "Cara sewa" : "Request Jastip"} <ArrowUpRight />
+              </button>
+            )}
+          </div>
+          {home ? (
+            tabs(service, S)
           ) : (
-            <div className="grid sm:grid-cols-2 gap-6 items-center">
-              <div className="relative z-10 min-w-0">
-                <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-zinc-900">
-                  {rent ? "Sewa powerbank," : "Titip belanja,"}
-                  <br />
-                  <span className="text-pink-600">tanpa ribet</span>
-                </h1>
-                <p className="my-3 text-sm sm:text-base text-zinc-600 leading-relaxed">
-                  {rent
-                    ? "Pilih kapasitas dan tanggal, lalu cek unit via WhatsApp."
-                    : "Titip merchandise resmi & sewa powerbank anti lowbat pas konser."}
-                </p>
-                <a
-                  className="inline-flex items-center justify-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white font-medium rounded-xl text-sm px-5 min-h-[44px] active:scale-95 transition-all"
-                  href="#katalog"
-                >
-                  <ShoppingBag size={18} strokeWidth={1.75} />
-                  Lihat Katalog
-                  <ArrowDown size={16} strokeWidth={1.75} />
-                </a>
+            <div className="filters">
+              <div className="flex flex-wrap gap-2">
+                {[
+                  "Semua",
+                  "Tersedia",
+                  ...(!rental ? ["Pre-Order"] : []),
+                  "Tidak Tersedia",
+                ].map((t) => (
+                  <button
+                    key={t}
+                    className={"chip " + (t === filter ? "active" : "")}
+                    onClick={() => L(t)}
+                  >
+                    {t}
+                  </button>
+                ))}
               </div>
-              <div className="hidden sm:flex justify-end">
-                <img
-                  className="w-64 h-48 object-contain"
-                  src={rent ? "/rental.svg" : "/tixie.svg"}
-                  alt=""
-                />
+              <div className="searchbar">
+                <label>
+                  <Search />
+                  <input
+                    type="search"
+                    placeholder="Cari produk..."
+                    aria-label="Cari di katalog"
+                    value={query}
+                    onChange={(e) => U(e.target.value)}
+                  />
+                </label>
+                <label>
+                  <SlidersHorizontal />
+                  <select
+                    aria-label="Urutkan"
+                    value={sort}
+                    onChange={(e) => O(e.target.value)}
+                  >
+                    {["Terbaru", "Terlama", "Termurah", "Termahal"].map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </label>
               </div>
             </div>
           )}
-        </section>
-        <section id="katalog" className="pt-9">
-          <div className="flex items-center justify-between">
-            <h2 className="flex gap-2 items-center">
-              {rent ? "Rental Powerbank" : "Katalog Produk"}{" "}
-              <Flower color="#ef82aa" fill="#ffc5db" size={25} />
-            </h2>
-            <label className="sort">
-              <ArrowDownUp size={16} />
-              <select
-                aria-label="Urutkan"
-                value={sort}
-                onChange={(e) => S(e.target.value)}
-              >
-                {["Terbaru", "Terlama", "Termurah", "Termahal"].map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-              <ChevronDown size={15} />
-            </label>
-          </div>
-          <div className="flex gap-2 md:gap-3 flex-wrap my-5">
-            {[
-              ...filters.filter((f) => !rent || f !== "Pre-Order"),
-              "Favorit",
-            ].map((x) => (
-              <button
-                key={x}
-                className={"chip " + (tab === x ? "active" : "")}
-                onClick={() => T(x)}
-              >
-                {x === "Favorit" && <Heart size={15} />}
-                {x}
-              </button>
-            ))}
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-            {list.map((p) => (
-              <article
-                key={p.id || p.image}
-                className="relative bg-white rounded-2xl border border-pink-100/70 p-3 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col"
-              >
-                <div
-                  className="aspect-square rounded-xl overflow-hidden bg-pink-50/40 relative cursor-pointer group"
-                  onClick={() => open(p)}
-                >
-                  <ProductImage
-                    src={photo(p)}
-                    alt={p.name}
-                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <span
-                    className={
-                      "absolute top-2 left-2 rounded-full px-2.5 py-0.5 text-xs font-medium " +
-                      statusBadgeClass(p.status)
-                    }
-                  >
-                    {p.status}
-                  </span>
-                </div>
-                <button
-                  aria-label={"Favorit " + p.name}
-                  aria-pressed={saved.includes(p.name)}
-                  onClick={() => favorite(p)}
-                  className="absolute top-4 right-4 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-white/90 border border-pink-100 text-zinc-700 hover:text-pink-600 transition-colors"
-                >
-                  <Heart
-                    size={18}
-                    strokeWidth={1.75}
-                    fill={saved.includes(p.name) ? "#EC4899" : "none"}
-                    className={saved.includes(p.name) ? "text-pink-500" : ""}
-                  />
-                </button>
-                <div className="mt-3 flex-1 flex flex-col">
-                  <h3 className="text-sm sm:text-base font-semibold text-zinc-900 line-clamp-2">
-                    {p.name}
-                  </h3>
-                  {rent && (
-                    <div className="mt-1.5 flex flex-wrap gap-1">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2.5 py-0.5 text-[11px] font-medium">
-                        <BatteryCharging size={12} strokeWidth={2} />
-                        {p.variants?.[0] || "10.000 mAh"}
-                      </span>
-                    </div>
-                  )}
-                  <div className="mt-1.5 flex items-baseline gap-1.5">
-                    <strong className="text-base sm:text-lg font-bold text-zinc-950 font-mono tracking-tight tabular-nums">
-                      {formatIDR(p.price)}
-                    </strong>
-                    {rent && (
-                      <span className="text-xs text-zinc-500">/ hari</span>
-                    )}
+          <div className="products">
+            {catalogue.slice(0, home ? 4 : undefined).map((p) => (
+              <article className="product" key={p.id}>
+                <button onClick={() => show(p)}>
+                  <div className="productImage" style={{ background: p.color }}>
+                    <Tag p={p} />
+                    <img src={photo(p.image)} alt="" />
                   </div>
-                  {p.demo && (
-                    <small className="text-xs text-zinc-500 mt-0.5">
-                      Contoh tarif
-                    </small>
-                  )}
-                  <button
-                    onClick={() => open(p)}
-                    className="mt-3 w-full bg-zinc-900 hover:bg-zinc-800 text-white font-medium rounded-xl text-xs sm:text-sm min-h-[44px] px-3 flex items-center justify-center gap-1.5 active:scale-95 transition-all"
-                  >
-                    <ShoppingBag size={15} strokeWidth={1.75} />
-                    {p.status === "Tidak Tersedia"
-                      ? "Lihat Detail"
-                      : "Beli / Detail"}
-                  </button>
-                </div>
+                  <h4>{p.name}</h4>
+                  <div className="price">
+                    {rp(p.price)}
+                    {p.rent && <small> / hari</small>}
+                    <span>
+                      <ArrowUpRight />
+                    </span>
+                  </div>
+                </button>
+                {fave(p)}
               </article>
             ))}
           </div>
-          {!products.length && rent ? (
-            <div className="text-center py-10">
-              <p className="mb-4">
-                Daftar powerbank dan tarif sewa sedang disiapkan.
-              </p>
-              <a
-                className="primary"
-                href={wa(
-                  "Halo Kak, boleh minta daftar powerbank dan tarif sewanya?",
-                )}
-              >
-                Tanya tarif via WhatsApp
-              </a>
+          {!(service ? rent : items).length ? (
+            <div className="empty noStock">
+              <div>
+                <h4>
+                  {service
+                    ? "Butuh powerbank untuk acara?"
+                    : "Ada barang yang ingin dititip?"}
+                </h4>
+                <p>
+                  {service
+                    ? "Tanyakan ketersediaan unit dan tarif sesuai tanggal acaramu."
+                    : "Kirim nama atau tautan barang agar admin bisa mengecek harga dan stok."}
+                </p>
+              </div>
+              {service ? (
+                <WA
+                  href={wa(
+                    "Boleh cek tarif dan ketersediaan powerbank untuk tanggal …?",
+                  )}
+                >
+                  Tanya sewa
+                </WA>
+              ) : (
+                <button
+                  className="btn dark"
+                  onClick={() => open("Request Jastip")}
+                >
+                  Request Jastip <ArrowRight />
+                </button>
+              )}
             </div>
           ) : (
-            !list.length && (
-              <div className="text-center py-12">
-                {tab === "Favorit" && !q
-                  ? "Ketuk ikon hati untuk menyimpan produk."
-                  : "Produk tidak ditemukan."}
+            !catalogue.length && (
+              <div className="empty">
+                Produk belum ditemukan.{" "}
                 <button
-                  className="block mx-auto mt-4 underline"
                   onClick={() => {
-                    T("Semua");
-                    Q("");
+                    L("Semua");
+                    U("");
                   }}
                 >
-                  Tampilkan semua
+                  Reset filter
                 </button>
               </div>
             )
           )}
+          <p className="note mt-4">
+            {service ? (
+              <button onClick={() => open("Ketentuan sewa")}>
+                Ketentuan sewa
+              </button>
+            ) : (
+              <button onClick={() => open("Ketentuan pre-order")}>
+                Ketentuan pre-order
+              </button>
+            )}
+          </p>
         </section>
-        <Info content={content} rent={rent} invite={invite} group={group} />
+        {!!reviews.length && (
+          <section className="blockSection" id="Testimoni">
+            <div className="heading">
+              <h2>
+                Cerita Bestie
+                <i />
+              </h2>
+              {reviews.some((x) => x.demo) && <small>Contoh testimoni</small>}
+            </div>
+            <div className="reviews">
+              {reviews.map((r) => (
+                <article key={r.id}>
+                  <div className="flex gap-1">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <Star key={n} fill="#ffd870" size={16} />
+                    ))}
+                  </div>
+                  <p>“{r.description}”</p>
+                  <b>
+                    {r.name} • {services[r.service]}
+                  </b>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+        {!!gallery.length && (
+          <section className="blockSection" id="Galeri">
+            <div className="heading">
+              <h2>
+                Galeri Tixie
+                <i />
+              </h2>
+            </div>
+            <div className="gallery">
+              {gallery.map((g) => (
+                <button
+                  key={g.id}
+                  onClick={() => {
+                    G(g);
+                    open("Galeri");
+                  }}
+                >
+                  <img loading="lazy" src={photo(g.image)} alt="" />
+                  {g.name}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+        <section className="blockSection faq" id="FAQ">
+          <h2>
+            Sering ditanyakan
+            <i />
+          </h2>
+          <div>
+            {faq.map((q) => (
+              <details key={q.id || q.name}>
+                <summary>{q.name}</summary>
+                <p>{q.description}</p>
+              </details>
+            ))}
+          </div>
+        </section>
       </main>
       <footer>
         <div className="wrap">
-          <div className="grid gap-7 sm:grid-cols-3 py-10">
-            <div>
-              <a className="brand" href="#">
-                TIXIE<span>&apos;S</span>
-              </a>
-              <p>{rent ? "Sewa powerbank" : "Titip belanja"}, tanpa ribet!</p>
-            </div>
-            <nav className="grid justify-items-start gap-3">
-              <b>{rent ? "Sewa" : "Belanja"}</b>
-              <a href={group}>Saluran WhatsApp</a>
-              <a
-                href="#katalog"
-                onClick={() => {
-                  T("Semua");
-                  Q("");
-                }}
-              >
-                Katalog Produk
-              </a>
-              <button onClick={() => open(null)}>{termsTitle}</button>
-            </nav>
-            <div>
-              <b>Customer Service</b>
-              <a
-                className="mt-3 flex items-center gap-2 w-fit"
-                href={wa(
-                  "Halo Kak TIXIE'S! Saya ingin bertanya tentang layanan " +
-                    (rent ? "rental powerbank" : "jastip"),
-                )}
-              >
-                <MessageCircle size={18} />
-                {phone
-                  .replace(/^62/, "0")
-                  .replace(/^(....)(....)(.*)$/, "$1-$2-$3")}
-                <ArrowUpRight size={16} />
-              </a>
-            </div>
-          </div>
-          <div className="border-t border-white/15 py-5 flex items-center justify-between text-xs">
-            © {new Date().getFullYear()} TIXIE'S
-            <a href="#">Kembali ke atas ↑</a>
-          </div>
+          <Logo />
+          <span>© TIXIE'S • Jastip & Rental Powerbank</span>
+          <a href={cs} target="_blank" rel="noreferrer">
+            <Headset />
+            {phone === "6281310783182" ? "0813-1078-3182" : "+" + phone}
+          </a>
+          <button
+            aria-label="Kembali ke atas"
+            className="round"
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          >
+            <ArrowUp />
+          </button>
         </div>
       </footer>
-      <dialog
-        ref={dialog}
-        className="backdrop:bg-zinc-950/40 backdrop:backdrop-blur-sm bg-transparent p-0 m-auto max-w-lg w-[calc(100%-2rem)] rounded-3xl"
-        onClick={(e) => {
-          if (e.target === dialog.current) dialog.current.close();
-        }}
-      >
-        <div className="rounded-3xl bg-white border border-pink-100 p-5 sm:p-7 w-full shadow-xl relative max-h-[90vh] overflow-y-auto">
-          <button
-            className="absolute top-4 right-4 min-w-[44px] min-h-[44px] flex items-center justify-center p-2.5 rounded-full hover:bg-pink-50 text-zinc-500 hover:text-zinc-900 transition-colors"
-            aria-label="Tutup"
-            onClick={() => dialog.current.close()}
-          >
-            <X size={20} />
-          </button>
-          {terms ? (
-            <>
-              <h2>{termsTitle}</h2>
-              <div className="grid gap-4 my-5 text-sm leading-6">
-                {rent ? (
+      <div className="bottom">
+        {navLinks}
+        <button onClick={() => open("Favorit")}>
+          <Heart />
+          Favorit
+        </button>
+        <button aria-label="Keranjang" onClick={() => open("Keranjang")}>
+          <ShoppingCart />
+          Keranjang{badges > 0 && <sup>{badges}</sup>}
+        </button>
+      </div>
+      {modal && (
+        <Dialog key={modal} title={modal} close={() => M("")}>
+          {modal.startsWith("Detail") && (
+            <Product wa={wa} p={product} add={add} />
+          )}
+          {modal === "Keranjang" &&
+            (cart.length ? (
+              <div className="flow">
+                {cart.map(({ p, qty, variant, days, date }, idx) => (
+                  <div key={idx} className="row">
+                    <img
+                      className="thumb mini"
+                      src={photo(p.image)}
+                      alt=""
+                      style={{ background: p.color }}
+                    />
+                    <div className="grow">
+                      <b>{p.name}</b>
+                      <p className="note">
+                        {variant} × {qty}
+                        {p.rent && " • " + date + " • " + days + " hari"}
+                      </p>
+                      <b>{rp(p.price * qty * days)}</b>
+                    </div>
+                    <button
+                      className="round"
+                      aria-label={"Hapus " + p.name}
+                      onClick={() => update(cart.filter((_, i) => i !== idx))}
+                    >
+                      <Trash2 />
+                    </button>
+                  </div>
+                ))}
+                <div className="row">
+                  Estimasi total<h4>{rp(sum(cart))}</h4>
+                </div>
+                <p className="note">
+                  {stale
+                    ? "Produk berubah, tidak tersedia, atau tanggal sewa sudah lewat. Hapus dan pilih ulang item tersebut."
+                    : "Konfirmasi harga akhir ke admin melalui WhatsApp."}
+                </p>
+                <WA disabled={stale} href={order(wa, cart)}>
+                  Pesan via WhatsApp
+                </WA>
+                <button onClick={() => M("")}>Lanjut belanja</button>
+              </div>
+            ) : (
+              <div className="empty">
+                Keranjangmu masih kosong.{" "}
+                <button onClick={() => shortcutsClickCatalog()}>
+                  Lihat katalog
+                </button>
+              </div>
+            ))}
+          {["Favorit", "Cari produk"].includes(modal) && (
+            <div className="flow">
+              {modal === "Cari produk" && (
+                <input
+                  autoFocus
+                  type="search"
+                  aria-label="Kata kunci"
+                  placeholder="Cari jastip atau powerbank..."
+                  value={search}
+                  onChange={(e) => K(e.target.value)}
+                />
+              )}
+              {results.map((p) => (
+                <div key={p.id} className="row">
+                  <button
+                    className="flex grow gap-3 items-center text-left"
+                    onClick={() => show(p)}
+                  >
+                    <img
+                      className="thumb mini"
+                      src={photo(p.image)}
+                      alt=""
+                      style={{ background: p.color }}
+                    />
+                    <div>
+                      {p.name}
+                      <p className="note">
+                        {rp(p.price)}
+                        {p.rent ? " / hari" : ""} • {p.status}
+                      </p>
+                    </div>
+                  </button>
+                  {fave(p)}
+                </div>
+              ))}
+              {!results.length &&
+                (modal === "Favorit" ? (
                   <p>
-                    Tarif dihitung per unit per hari. Hubungi admin untuk
-                    memastikan tanggal, lokasi pengambilan, dan waktu
-                    pengembalian. Pesanan berlaku setelah konfirmasi admin.
+                    Tekan ikon hati di produk untuk menyimpannya di perangkat
+                    ini.
                   </p>
                 ) : (
                   <>
-                    <p>
-                      Produk pre-order dibelikan setelah admin mengonfirmasi
-                      stok, harga, dan pembayaran melalui WhatsApp.
-                    </p>
-                    <p>
-                      Estimasi tiba 2–4 minggu setelah penutupan PO. Pengiriman
-                      dan proses bea cukai bisa memengaruhi jadwal.
-                    </p>
-                    <p>
-                      Harga belum termasuk ongkir lokal. Pesanan yang sudah
-                      dibelikan tidak dapat dibatalkan. Jika barang habis,
-                      pembayaran dikembalikan penuh.
-                    </p>
-                  </>
-                )}
-              </div>
-              {item ? (
-                <button className="primary" onClick={() => P(false)}>
-                  Kembali ke produk
-                </button>
-              ) : (
-                <a
-                  className="primary"
-                  href={wa(
-                    "Halo Kak, saya ingin bertanya tentang " + termsTitle,
-                  )}
-                >
-                  Tanya admin
-                </a>
-              )}
-            </>
-          ) : (
-            item && (
-              <>
-                <div className="aspect-square max-h-60 w-full rounded-2xl overflow-hidden bg-pink-50/40 border border-pink-100 mb-4 flex items-center justify-center">
-                  <ProductImage
-                    src={photo(item)}
-                    alt={item.name}
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-                <div className="flex flex-wrap items-center gap-2 mb-2">
-                  <span
-                    className={
-                      "rounded-full px-2.5 py-0.5 text-xs font-medium " +
-                      statusBadgeClass(item.status)
-                    }
-                  >
-                    {item.status}
-                  </span>
-                  {rent && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2.5 py-0.5 text-xs font-medium">
-                      <BatteryCharging size={12} strokeWidth={2} />
-                      {item.variants?.[0] || "10.000 mAh"}
-                    </span>
-                  )}
-                </div>
-                <h2 className="text-lg sm:text-xl font-bold tracking-tight text-zinc-900">
-                  {item.name}
-                </h2>
-                <div className="mt-1 flex items-baseline gap-1.5">
-                  <strong className="text-lg sm:text-xl font-bold text-zinc-950 font-mono tracking-tight tabular-nums">
-                    {formatIDR(item.price)}
-                  </strong>
-                  {rent && <span className="text-xs text-zinc-500">/ hari</span>}
-                </div>
-                {item.description && (
-                  <p className="mt-3 text-sm text-zinc-600 leading-relaxed">
-                    {item.description}
-                  </p>
-                )}
-                <div className="mt-4 rounded-xl bg-pink-50/70 border border-pink-100 p-3 text-xs text-zinc-700 leading-relaxed">
-                  {rent ? (
-                    <>
-                      <strong className="block text-zinc-900 mb-0.5">
-                        Ketentuan Deposit &amp; Pengembalian Unit
-                      </strong>
-                      Wajib menyertakan identitas/deposit sesuai konfirmasi admin.
-                      Unit dikembalikan dalam kondisi baik sesuai jadwal yang
-                      disepakati.
-                    </>
-                  ) : (
-                    <>
-                      <strong className="block text-zinc-900 mb-0.5">
-                        Ketentuan PO &amp; Estimasi Pengiriman
-                      </strong>
-                      Estimasi tiba 2–4 minggu setelah penutupan PO. Harga belum
-                      termasuk ongkir lokal.{" "}
-                      {item.status === "Pre-Order" && (
-                        <button
-                          className="underline font-medium text-pink-600 ml-1"
-                          onClick={() => P(true)}
-                        >
-                          Baca selengkapnya
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-                {item.status !== "Tidak Tersedia" && (
-                  <>
-                    {item.variants.length > 0 && (
-                      <div className="flex items-center gap-2 mt-4">
-                        Varian{" "}
-                        {item.variants.map((x) => (
-                          <button
-                            key={x}
-                            className={"chip " + (x === v ? "active" : "")}
-                            onClick={() => V(x)}
-                          >
-                            {x}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {rent && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 bg-pink-50/60 border border-pink-100 rounded-xl p-3">
-                        <label className="flex flex-col gap-1 text-xs font-medium text-zinc-700">
-                          Mulai sewa
-                          <input
-                            type="date"
-                            min={today()}
-                            value={start}
-                            onChange={(e) => {
-                              const nextStart = e.target.value;
-                              Start(nextStart);
-                              if (!end || end < nextStart) {
-                                End(nextStart);
-                              }
-                            }}
-                            className="min-h-[44px] rounded-lg border border-pink-200 bg-white px-3 text-sm text-zinc-900"
-                          />
-                        </label>
-                        <label className="flex flex-col gap-1 text-xs font-medium text-zinc-700">
-                          Selesai sewa
-                          <input
-                            type="date"
-                            min={start || today()}
-                            value={end}
-                            onChange={(e) => {
-                              const nextEnd = e.target.value;
-                              End(nextEnd < start ? start : nextEnd);
-                            }}
-                            className="min-h-[44px] rounded-lg border border-pink-200 bg-white px-3 text-sm text-zinc-900"
-                          />
-                        </label>
-                        <div className="sm:col-span-2 flex items-center justify-between text-xs text-zinc-600 pt-1">
-                          <span>Durasi sewa (inklusif)</span>
-                          <span className="font-semibold text-zinc-900 font-mono">
-                            {rentalDays} hari
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                    <div className="flex items-center gap-3 my-5">
-                      Jumlah
-                      <button
-                        aria-label="Kurangi"
-                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border border-pink-100"
-                        onClick={() => N(Math.max(n - 1, 1))}
-                      >
-                        <Minus size={17} />
-                      </button>
-                      <span className="font-mono font-semibold">{n}</span>
-                      <button
-                        aria-label="Tambah"
-                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border border-pink-100"
-                        onClick={() => N(n + 1)}
-                      >
-                        <Plus size={17} />
-                      </button>
-                      <b className="ml-auto font-mono tabular-nums text-zinc-950">
-                        {formatIDR(item.price * n * rentalDays)}
-                      </b>
-                    </div>
-                    <a
-                      className="inline-flex items-center justify-center gap-2 w-full bg-zinc-900 hover:bg-zinc-800 text-white font-medium rounded-xl text-sm min-h-[44px] px-4 active:scale-95 transition-all"
-                      href={
-                        rent && (!start || !end || start < today())
-                          ? undefined
-                          : buy(item)
-                      }
+                    <p>Belum ada produk yang cocok.</p>
+                    <button
+                      className="btn dark"
+                      onClick={() => {
+                        R(search);
+                        open("Request Jastip");
+                      }}
                     >
-                      <MessageCircle size={19} />
-                      {rent
-                        ? !start || !end || start < today()
-                          ? "Periksa tanggal sewa"
-                          : "Sewa via WhatsApp"
-                        : "Beli via WhatsApp"}
-                      <ArrowUpRight size={18} />
-                    </a>
+                      Request Jastip
+                    </button>
                   </>
+                ))}
+            </div>
+          )}
+          {modal === "Request Jastip" && (
+            <div className="flow">
+              <label>
+                Barang apa yang ingin dititip?
+                <textarea
+                  value={request}
+                  onChange={(e) => R(e.target.value)}
+                  placeholder="Nama barang, varian, jumlah, atau link produk"
+                  rows={4}
+                />
+              </label>
+              <WA
+                href={wa(
+                  "Aku mau request jastip untuk " +
+                    request +
+                    ". Boleh info estimasi harga dan waktunya?",
                 )}
-                {item.status === "Tidak Tersedia" && (
+                disabled={!request.trim()}
+              >
+                Tanya admin
+              </WA>
+            </div>
+          )}
+          {modal === "Galeri" && (
+            <div className="flow">
+              <img
+                className="rounded-2xl w-full max-h-[55dvh] object-contain"
+                src={photo(img.image)}
+                alt={img.name}
+              />
+              <div className="row">
+                <button
+                  aria-label="Sebelumnya"
+                  className="round"
+                  onClick={() =>
+                    G(
+                      gallery[
+                        (gallery.indexOf(img) + gallery.length - 1) %
+                          gallery.length
+                      ],
+                    )
+                  }
+                >
+                  <ChevronLeft />
+                </button>
+                {img.name}
+                <button
+                  aria-label="Selanjutnya"
+                  className="round"
+                  onClick={() =>
+                    G(gallery[(gallery.indexOf(img) + 1) % gallery.length])
+                  }
+                >
+                  <ChevronRight />
+                </button>
+              </div>
+            </div>
+          )}
+          {["Cara Order", "Saluran WA", "Campaign"].includes(modal) && (
+            <div className="flow">
+              {(home || type !== svc) && tabs(type, B)}
+              {modal === "Cara Order" && (
+                <>
+                  {steps.length
+                    ? steps.map((x, i) => (
+                        <div key={x.id}>
+                          <h4>
+                            {i + 1}. {x.name}
+                          </h4>
+                          <p>{x.description}</p>
+                        </div>
+                      ))
+                    : [0, 2, 4].map((n, i) => (
+                        <div key={n}>
+                          <h4>
+                            {i + 1}. {texts[type][n]}
+                          </h4>
+                          <p>{texts[type][n + 1]}</p>
+                        </div>
+                      ))}
                   <a
-                    className="primary mt-5 w-full justify-center"
+                    className="btn dark"
+                    href={type ? "/rental#katalog" : "/jastip#katalog"}
+                    onClick={() => M("")}
+                  >
+                    Pilih produk <ArrowRight />
+                  </a>
+                </>
+              )}
+              {modal === "Saluran WA" && channel && (
+                <WA href={channel.link}>Ikuti saluran {services[type]}</WA>
+              )}
+              {modal === "Saluran WA" && !channel && (
+                <>
+                  <p>
+                    Ikuti kabar {services[type]} dari TIXIE'S. Tautan saluran
+                    belum tersedia. Kamu bisa meminta tautannya lewat admin.
+                  </p>
+                  <WA
                     href={wa(
-                      "Halo Kak, kapan " + item.name + " tersedia lagi?",
+                      "Boleh minta link saluran WhatsApp " +
+                        services[type] +
+                        "?",
                     )}
                   >
-                    Tanya stok ke admin
-                  </a>
-                )}
-              </>
-            )
+                    Minta link saluran
+                  </WA>
+                </>
+              )}
+              {modal === "Campaign" && (
+                <>
+                  {promos.length ? (
+                    promos.map((row) => (
+                      <div key={row.id} className="grid gap-2">
+                        {row.image && (
+                          <img
+                            src={photo(row.image)}
+                            className="rounded-2xl w-full object-cover h-40"
+                            alt=""
+                          />
+                        )}
+                        <h4>{row.name}</h4>
+                        <p>{row.description}</p>
+                        {row.link && (
+                          <a
+                            className="btn dark"
+                            href={row.link}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Buka campaign <ArrowUpRight />
+                          </a>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <p>Belum ada campaign aktif.</p>
+                  )}
+                  {type ? (
+                    <a
+                      href="/rental#katalog"
+                      onClick={() => M("")}
+                      className="btn dark"
+                    >
+                      Lihat powerbank
+                    </a>
+                  ) : (
+                    <button
+                      className="btn dark"
+                      onClick={() => open("Request Jastip")}
+                    >
+                      Request Jastip
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           )}
-        </div>
-      </dialog>
-    </>
+          {modal === "Ketentuan sewa" && <p>{rentalTerms}</p>}
+          {modal === "Ketentuan pre-order" && <p>{po}</p>}
+        </Dialog>
+      )}
+    </div>
   );
+  function shortcutsClickCatalog() {
+    M("");
+    document.getElementById("katalog")?.scrollIntoView();
+  }
 }

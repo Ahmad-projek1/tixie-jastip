@@ -1,1327 +1,883 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
-  Pencil,
-  Trash2,
-  Plus,
-  ArrowUpRight,
-  LogOut,
-  LockKeyhole,
   LayoutDashboard,
   ShoppingBag,
-  BatteryCharging,
+  ClipboardList,
+  Images,
+  Image as Photo,
+  MessagesSquare,
   Megaphone,
-  MessageSquareHeart,
-  MessageSquare,
+  MessageCircleQuestion,
+  LogOut,
+  ExternalLink,
+  Plus,
+  Pencil,
+  Trash2,
   Search,
-  CheckCircle2,
-  PauseCircle,
-  Moon,
-  Sparkles,
-  RotateCcw,
-  Bell,
-  Star,
-  Menu,
   X,
+  Wallet,
+  ChevronRight,
+  PackageCheck,
+  BatteryCharging,
+  ArrowRight,
+  ShieldCheck,
+  ArrowLeft,
+  Check,
+  LockKeyhole,
+  Eye,
+  EyeOff,
 } from "lucide-react";
-
-const PREVIEW_STORAGE_KEY = "tixie-admin-preview-v1";
-const STORE_STATUS_KEY = "tixie-store-open";
-
-const formatIDR = (amount) =>
-  new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(Number(amount) || 0);
-
-const photo = (s) => (s && s.includes(":") ? s : "/" + s);
-
-const statusBadgeStyle = (status) => {
-  if (status === "Tersedia")
-    return "bg-emerald-50 text-emerald-800 border border-emerald-200";
-  if (status === "Pre-Order") return "bg-pink-500 text-white";
-  return "bg-zinc-100 text-zinc-600 border border-zinc-200";
+import { adminRequest } from "./client";
+import { ListOrdered, Radio } from "lucide-react";
+import {
+  fallback,
+  money,
+  photo,
+  names,
+  dateID,
+  stages,
+  statuses,
+} from "../common";
+import "./dashboard.css";
+const menu = {
+  overview: ["Ringkasan", LayoutDashboard],
+  order: ["Pesanan", ClipboardList],
+  product: ["Produk", ShoppingBag],
+  banner: ["Banner", Photo],
+  campaign: ["Campaign", Megaphone],
+  gallery: ["Galeri", Images],
+  reviews: ["Testimoni", MessagesSquare],
+  steps: ["Cara Order", ListOrdered],
+  group: ["Saluran WA", Radio],
+  faq: ["FAQ", MessageCircleQuestion],
 };
-
-function AdminThumb({ src, alt }) {
-  const [broken, setBroken] = useState(false);
-  if (broken || !src) {
-    return (
-      <div className="size-12 shrink-0 rounded-xl bg-pink-50 border border-pink-100 flex items-center justify-center text-pink-400">
-        <ShoppingBag size={18} strokeWidth={1.5} />
-      </div>
-    );
-  }
+const label = {
+  product: "produk",
+  order: "pesanan",
+  banner: "banner",
+  campaign: "campaign",
+  gallery: "foto",
+  reviews: "testimoni",
+  steps: "langkah",
+  group: "saluran",
+  faq: "FAQ",
+};
+const dateLabel = (d) =>
+  new Date(d + "T00:00:00").toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+function Brand() {
   return (
-    <img
-      src={photo(src)}
-      alt={alt || ""}
-      onError={() => setBroken(true)}
-      className="size-12 shrink-0 rounded-xl bg-pink-50/50 border border-pink-100 object-contain"
-    />
+    <a className="logo" href="/">
+      <img alt="" src="/logo.svg" />
+      TIXIE'S<span>♥</span>
+    </a>
   );
 }
-
-const NAV_ITEMS = [
-  { id: "overview", label: "Overview / Ringkasan", icon: LayoutDashboard },
-  { id: "jastip", label: "Katalog Jastip", icon: ShoppingBag },
-  { id: "rental", label: "Powerbank Rental", icon: BatteryCharging },
-  { id: "promo", label: "Promo & Banner", icon: Megaphone },
-  { id: "community", label: "Testimoni & FAQ", icon: MessageSquareHeart },
-];
-
-const SUB_SECTIONS = {
-  promo: [
-    { id: "ads", label: "Iklan Beranda" },
-    { id: "campaign", label: "Campaign" },
-    { id: "gallery", label: "Galeri" },
-    { id: "group", label: "Saluran WA" },
-  ],
-  community: [
-    { id: "reviews", label: "Testimoni" },
-    { id: "faq", label: "FAQ" },
-    { id: "steps", label: "Cara Order" },
-  ],
-};
-
-const WEEKLY_TREND = [
-  { day: "Sen", jastip: 62, rental: 38 },
-  { day: "Sel", jastip: 75, rental: 45 },
-  { day: "Rab", jastip: 58, rental: 52 },
-  { day: "Kam", jastip: 84, rental: 64 },
-  { day: "Jum", jastip: 92, rental: 78 },
-  { day: "Sab", jastip: 100, rental: 90 },
-  { day: "Min", jastip: 88, rental: 72 },
-];
-
-export default function Admin() {
-  const [data, D] = useState(null);
-  const [mainTab, setMainTab] = useState("overview");
-  const [subKind, setSubKind] = useState("ads");
-  const [promoScope, setPromoScope] = useState("jastip");
-  const [edit, E] = useState(null);
-  const [error, H] = useState("");
-  const [notice, setNotice] = useState("");
-  const [busy, B] = useState(false);
-  const [query, Q] = useState("");
-  const [storeOpen, setStoreOpen] = useState(true);
-  const [todayWib, setTodayWib] = useState("");
-  const [greeting, setGreeting] = useState("Selamat Datang");
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-
+async function compress(file) {
+  if (
+    !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+    file.size > 10000000
+  )
+    throw Error("Pilih JPG, PNG atau WebP hingga 10 MB.");
+  const img = await createImageBitmap(file);
+  const ratio = Math.min(1, 1000 / Math.max(img.width, img.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = img.width * ratio;
+  canvas.height = img.height * ratio;
+  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+  img.close();
+  const image = canvas.toDataURL("image/webp", 0.8);
+  if (image.length > 840000)
+    throw Error("Gambar terlalu besar. Pilih foto yang lebih kecil.");
+  return image;
+}
+function Editor({ draft, close, save, busy, error }) {
+  const { kind, initial, remove } = draft;
+  const [row, set] = useState({
+    ...initial,
+    variants: initial.variants?.join(", ") || "",
+  });
+  const [processing, wait] = useState(false),
+    [problem, warn] = useState("");
+  const ref = useRef();
   useEffect(() => {
-    const savedStatus = localStorage.getItem(STORE_STATUS_KEY);
-    if (savedStatus !== null) setStoreOpen(savedStatus === "open");
-    const now = new Date();
-    setTodayWib(
-      new Intl.DateTimeFormat("id-ID", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-        timeZone: "Asia/Jakarta",
-      }).format(now),
-    );
-    const hour = Number(
-      new Intl.DateTimeFormat("en-US", {
-        hour: "numeric",
-        hour12: false,
-        timeZone: "Asia/Jakarta",
-      }).format(now),
-    );
-    if (hour < 11) setGreeting("Selamat Pagi");
-    else if (hour < 15) setGreeting("Selamat Siang");
-    else if (hour < 18) setGreeting("Selamat Sore");
-    else setGreeting("Selamat Malam");
+    const el = ref.current;
+    el.showModal();
+    document.body.style.overflow = "hidden";
+    return () => {
+      el.close();
+      document.body.style.overflow = "";
+    };
   }, []);
-
-  function toggleStoreStatus() {
-    const next = !storeOpen;
-    setStoreOpen(next);
-    localStorage.setItem(STORE_STATUS_KEY, next ? "open" : "rest");
+  function update(k, value) {
+    set((prev) => ({ ...prev, [k]: value }));
   }
-
-  const rent =
-    mainTab === "rental" ||
-    ((mainTab === "promo" || mainTab === "community") &&
-      promoScope === "rental");
-  const kind =
-    mainTab === "jastip" || mainTab === "rental" || mainTab === "overview"
-      ? "products"
-      : subKind;
-
-  const names = {
-    products: mainTab === "rental" ? "Powerbank" : "Produk Jastip",
-    ads: "Iklan Beranda",
-    gallery: "Galeri",
-    reviews: "Testimoni",
-    steps: "Cara Order",
-    campaign: "Campaign",
-    faq: "FAQ",
-    group: "Saluran WhatsApp",
-  };
-
-  const ad = kind !== "products";
-  const label = names[kind];
-  const apiKey = (k, isRent = rent) =>
-    k === "products"
-      ? isRent
-        ? "rentals"
-        : "products"
-      : isRent
-        ? "rentalads"
-        : "ads";
-
-  const list = (k, isRent = rent) =>
-    (data?.[apiKey(k, isRent)] || []).filter(
-      (x) => k === "products" || (x.section || "ads") === k,
-    );
-
-  async function load(ignorePreviewCache = false) {
-    try {
-      const r = await fetch("/kelola/api", { cache: "no-store" });
-      const fetched = await r.json();
-      if (fetched.localPreview && !ignorePreviewCache) {
-        const cached = localStorage.getItem(PREVIEW_STORAGE_KEY);
-        if (cached) {
-          try {
-            D({ ...JSON.parse(cached), localPreview: true });
-            return;
-          } catch {
-            localStorage.removeItem(PREVIEW_STORAGE_KEY);
-          }
-        }
-      }
-      D(fetched);
-    } catch {
-      H("Data tidak dapat dimuat. Coba muat ulang.");
-    }
-  }
-
-  useEffect(() => {
-    load();
-  }, []);
-
-  async function send(action, extra = {}) {
-    B(true);
-    H("");
-    setNotice("");
-    try {
-      if (data?.localPreview && (action === "save" || action === "delete")) {
-        const targetKey = extra.kind || apiKey(kind);
-        const currentList = [...(data[targetKey] || [])];
-        const rec = extra.record;
-        let nextList = currentList;
-        if (action === "delete") {
-          nextList = currentList.filter((item) => item.id !== rec.id);
-        } else if (action === "save") {
-          const itemWithId = {
-            ...rec,
-            id: rec.id || `local-${Date.now()}`,
-            date: rec.date || new Date().toISOString(),
-          };
-          const idx = currentList.findIndex((item) => item.id === itemWithId.id);
-          if (idx >= 0) {
-            currentList[idx] = itemWithId;
-            nextList = currentList;
-          } else {
-            nextList = [itemWithId, ...currentList];
-          }
-        }
-        const nextData = { ...data, [targetKey]: nextList };
-        D(nextData);
-        localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(nextData));
-        E(null);
-        setNotice(
-          action === "delete"
-            ? "Data berhasil dihapus (Mode Local Preview)."
-            : "Perubahan berhasil disimpan (Mode Local Preview).",
-        );
-        return;
-      }
-
-      const r = await fetch("/kelola/api", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-tixie": "1" },
-        body: JSON.stringify({ action, kind: apiKey(kind), ...extra }),
-      });
-      if (!r.ok) {
-        H((await r.json()).error || "Periksa kembali data.");
-        return;
-      }
-      E(null);
-      Q("");
-      setNotice("Perubahan berhasil disimpan.");
-      await load();
-    } catch {
-      H("Koneksi gagal. Coba lagi.");
-    } finally {
-      B(false);
-    }
-  }
-
-  async function toggleStock(item, targetKey = apiKey("products")) {
-    const nextStatus =
-      item.status === "Tersedia" ? "Tidak Tersedia" : "Tersedia";
-    await send("save", {
-      kind: targetKey,
-      record: {
-        ...item,
-        status: nextStatus,
-        demo: false,
-      },
-    });
-  }
-
-  async function resetLocalPreview() {
-    localStorage.removeItem(PREVIEW_STORAGE_KEY);
-    setNotice("Data Local Preview dikembalikan ke default sample.json.");
-    await load(true);
-  }
-
-  async function upload(file) {
+  const title =
+    (remove ? "Hapus " : row.id ? "Edit " : "Tambah ") + label[kind];
+  const product = kind === "product",
+    order = kind === "order",
+    banner = kind === "banner";
+  async function upload(e) {
+    const file = e.target.files[0];
     if (!file) return;
-    B(true);
-    H("");
+    warn("");
+    wait(true);
     try {
-      const img = await createImageBitmap(file),
-        c = document.createElement("canvas"),
-        ratio = Math.min(1, 1280 / Math.max(img.width, img.height));
-      c.width = img.width * ratio;
-      c.height = img.height * ratio;
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      E({ ...edit, image: c.toDataURL("image/webp", 0.82) });
-    } catch {
-      H("Pilih file gambar yang valid.");
+      update("image", await compress(file));
+    } catch (err) {
+      warn(err.message || "Foto tidak bisa diproses.");
     } finally {
-      B(false);
+      wait(false);
     }
   }
-
-  const field = (key, title, props = {}) => (
-    <label className="flex flex-col gap-1.5 text-xs font-medium text-zinc-700">
-      <span>{title}</span>
-      <input
-        required
-        value={edit[key] ?? ""}
-        onChange={(e) => E({ ...edit, [key]: e.target.value })}
-        className="min-h-[44px] rounded-xl border border-pink-200 bg-white px-3.5 text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-pink-400"
-        {...props}
-      />
-    </label>
-  );
-
-  const alertBox = error && (
-    <p
-      role="alert"
-      className="rounded-xl bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 text-sm"
-    >
-      {error}
-    </p>
-  );
-
-  if (!data) {
+  function field(k, name, type = "text", maxLength = 100) {
     return (
-      <div className="min-h-screen bg-pink-50/30 flex items-center justify-center p-6 text-sm text-zinc-600">
-        {alertBox || "Memuat dashboard admin…"}
-      </div>
+      <label>
+        {name}
+        <input
+          type={type}
+          required={k !== "subtitle"}
+          maxLength={maxLength}
+          min={type === "number" ? 1 : undefined}
+          max={
+            type === "date"
+              ? dateID()
+              : type === "number"
+                ? 100000000000
+                : undefined
+          }
+          value={row[k] ?? ""}
+          onChange={(e) =>
+            update(
+              k,
+              type === "number" ? Number(e.target.value) : e.target.value,
+            )
+          }
+        />
+      </label>
     );
   }
-
-  if (!data.products) {
-    return (
-      <main className="min-h-screen bg-pink-50/30 grid place-items-center p-5">
-        <form
-          className="bg-white border border-pink-100 rounded-3xl p-6 sm:p-8 shadow-sm w-full max-w-sm space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.target),
-              password = f.get("password");
-            if (data.setup && password !== f.get("confirm"))
-              return H("Kata sandi belum sama.");
-            send(data.setup ? "setup" : "login", { password });
-          }}
-        >
-          <div className="flex justify-between items-center">
-            <a href="/" className="brand">
-              TIXIE<span>&apos;S</span>
-            </a>
-            <LockKeyhole className="text-zinc-700" size={20} />
-          </div>
-          <h2 className="text-xl font-bold text-zinc-900">
-            {data.setup ? "Buat kata sandi admin" : "Masuk sebagai admin"}
-          </h2>
-          {data.setup && (
-            <p className="text-sm text-zinc-600">
-              Siapkan akses pertama untuk toko ini. Gunakan minimal 12 karakter.
-            </p>
-          )}
-          <label className="flex flex-col gap-1.5 text-xs font-medium text-zinc-700">
-            <span>Kata sandi</span>
-            <input
-              name="password"
-              type="password"
-              minLength={12}
-              maxLength={128}
-              required
-              autoComplete={data.setup ? "new-password" : "current-password"}
-              className="min-h-[44px] rounded-xl border border-pink-200 px-3.5 text-sm text-zinc-900"
-            />
-          </label>
-          {data.setup && (
-            <label className="flex flex-col gap-1.5 text-xs font-medium text-zinc-700">
-              <span>Ulangi kata sandi</span>
-              <input
-                type="password"
-                name="confirm"
-                required
-                autoComplete="new-password"
-                className="min-h-[44px] rounded-xl border border-pink-200 px-3.5 text-sm text-zinc-900"
-              />
-            </label>
-          )}
-          {alertBox}
-          <button
-            disabled={busy}
-            className="w-full min-h-[44px] rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-medium transition-all"
-          >
-            {data.setup ? "Simpan dan masuk" : "Masuk"}
-          </button>
-        </form>
-      </main>
-    );
-  }
-
-  // Stat Computations
-  const totalJastip = data.products?.length || 0;
-  const readyJastip = (data.products || []).filter(
-    (p) => p.status === "Tersedia",
-  ).length;
-  const poJastip = (data.products || []).filter(
-    (p) => p.status === "Pre-Order",
-  ).length;
-
-  const totalRentals = data.rentals?.length || 0;
-  const readyRentals = (data.rentals || []).filter(
-    (p) => p.status === "Tersedia",
-  ).length;
-  const rentedOut = totalRentals - readyRentals;
-
-  const totalReviews = [...(data.ads || []), ...(data.rentalads || [])].filter(
-    (x) => x.section === "reviews",
-  ).length;
-
-  const rows = list(kind)
-    .filter((x) => (x.name || "").toLowerCase().includes(query.toLowerCase()))
-    .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-
-  const switchTab = (tabId) => {
-    setMainTab(tabId);
-    if (tabId === "promo") setSubKind("ads");
-    if (tabId === "community") setSubKind("reviews");
-    E(null);
-    Q("");
-    H("");
-    setNotice("");
-    setMobileNavOpen(false);
-  };
-
-  const openNewProduct = (isRental) => {
-    setMainTab(isRental ? "rental" : "jastip");
-    E({
-      name: "",
-      date: new Date().toISOString(),
-      image: "",
-      price: "",
-      color: "#ffe1ed",
-      variants: "",
-      status: "Tersedia",
-    });
-  };
-
-  const sidebarContent = (
-    <div className="flex flex-col justify-between h-full gap-6">
-      <div className="space-y-6">
-        {/* Brand Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="size-10 rounded-xl bg-pink-500 text-white flex items-center justify-center shadow-xs">
-              <ShoppingBag size={20} strokeWidth={2} />
-            </div>
-            <div>
-              <p className="text-sm font-extrabold tracking-tight text-zinc-900">
-                TIXIE&apos;S ADMIN
-              </p>
-              <p className="text-[11px] font-medium text-zinc-500">
-                Jastip &amp; Rental
-              </p>
-            </div>
-          </div>
+  return (
+    <dialog ref={ref} onCancel={close} aria-label={title}>
+      <form
+        className="panel dashform"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save({
+            action: remove ? "remove" : "save",
+            kind,
+            row: {
+              ...row,
+              variants: row.variants
+                .split(",")
+                .map((v) => v.trim())
+                .filter(Boolean),
+            },
+          });
+        }}
+      >
+        <div className="row">
+          <h3>{title}</h3>
           <button
             type="button"
-            aria-label="Tutup menu"
-            onClick={() => setMobileNavOpen(false)}
-            className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-500 hover:bg-pink-50"
+            aria-label="Tutup"
+            className="round"
+            onClick={close}
           >
-            <X size={20} />
+            <X />
           </button>
         </div>
-
-        {/* Main Navigation */}
-        <nav className="space-y-1.5">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = mainTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => switchTab(item.id)}
-                className={
-                  "w-full min-h-[44px] flex items-center gap-3 px-3.5 rounded-xl text-sm font-medium transition-all duration-200 " +
-                  (active
-                    ? "bg-zinc-900 text-white shadow-xs"
-                    : "text-zinc-600 hover:bg-pink-50 hover:text-zinc-900")
-                }
+        {remove ? (
+          <p>
+            Hapus <strong>{row.name}</strong> dari toko? Data yang dihapus tidak
+            bisa dikembalikan.
+          </p>
+        ) : (
+          <>
+            <label>
+              Layanan
+              <select
+                disabled={!!row.id && kind !== "order"}
+                value={row.service}
+                onChange={(e) => {
+                  update("service", Number(e.target.value));
+                  if (product && row.status === "Pre-Order")
+                    update("status", "Tersedia");
+                }}
               >
-                <Icon size={18} strokeWidth={1.75} />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      {/* Bottom Sidebar: Store Operational Toggle & Profile */}
-      <div className="space-y-3 pt-4 border-t border-pink-100">
-        <button
-          type="button"
-          onClick={toggleStoreStatus}
-          aria-pressed={storeOpen}
-          className={
-            "w-full min-h-[44px] flex items-center justify-between rounded-xl px-3.5 text-xs font-medium border transition-all duration-200 " +
-            (storeOpen
-              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-              : "bg-amber-50 text-amber-800 border-amber-200")
-          }
-        >
-          <span className="flex items-center gap-2">
-            {storeOpen ? (
-              <span className="size-2.5 rounded-full bg-emerald-500 animate-pulse" />
-            ) : (
-              <Moon size={14} className="text-amber-700" />
+                {names.slice(0, banner ? 3 : 2).map((s, i) => (
+                  <option key={s} value={i}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {field(
+              "name",
+              {
+                product: "Nama produk",
+                order: "Referensi pesanan",
+                reviews: "Nama pelanggan",
+                gallery: "Keterangan foto",
+                faq: "Pertanyaan",
+                banner: "Judul baris pertama",
+              }[kind] || "Judul",
+              "text",
+              banner && !row.id ? 18 : 90,
             )}
-            {storeOpen ? "Toko Buka" : "Sedang Istirahat 🌙"}
-          </span>
-          <span className="text-[11px] underline">Ubah</span>
-        </button>
-
-        <div className="rounded-2xl bg-pink-50/60 border border-pink-100 p-3.5 space-y-3">
-          <div className="flex items-center gap-2.5">
-            <div className="size-9 rounded-full bg-zinc-900 text-white flex items-center justify-center text-xs font-bold shrink-0">
-              KT
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-zinc-900 truncate">
-                Admin Ka Tika
-              </p>
-              <p className="text-[11px] text-zinc-500">Owner</p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            <a
-              href={mainTab === "rental" ? "/rental" : "/"}
-              target="_blank"
-              className="min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg bg-white border border-pink-100 text-[11px] font-medium text-zinc-700 hover:bg-pink-50 transition-colors"
-            >
-              Lihat Toko <ArrowUpRight size={13} />
-            </a>
-            {data.localPreview ? (
-              <button
-                type="button"
-                onClick={resetLocalPreview}
-                className="min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg bg-white border border-zinc-200 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 transition-colors"
-              >
-                <RotateCcw size={12} /> Reset Demo
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => send("logout")}
-                className="min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg bg-white border border-zinc-200 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 transition-colors"
-              >
-                <LogOut size={12} /> Keluar
-              </button>
+            {banner && field("subtitle", "Judul baris kedua", "text", 20)}
+            {(product || order) && (
+              <>
+                {field(
+                  "price",
+                  order
+                    ? "Total pesanan (Rp)"
+                    : row.service
+                      ? "Tarif per hari (Rp)"
+                      : "Harga (Rp)",
+                  "number",
+                )}
+                <label>
+                  Status
+                  <select
+                    value={row.status}
+                    onChange={(e) => update("status", e.target.value)}
+                  >
+                    {(order
+                      ? stages
+                      : statuses.filter(
+                          (x) => !row.service || x !== "Pre-Order",
+                        )
+                    ).map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+                {order ? (
+                  field("date", "Tanggal pesanan", "date")
+                ) : (
+                  <label>
+                    {row.service ? "Pilihan kabel" : "Varian produk"}{" "}
+                    <small>• opsional</small>
+                    <input
+                      placeholder="Pisahkan dengan koma"
+                      value={row.variants}
+                      onChange={(e) => update("variants", e.target.value)}
+                    />
+                  </label>
+                )}
+              </>
             )}
-          </div>
+            {kind === "steps" && field("order", "Nomor urut", "number")}
+            {["campaign", "banner", "group"].includes(kind) && (
+              <label>
+                {kind === "group"
+                  ? "Tautan saluran WhatsApp"
+                  : "Tautan HTTPS (opsional)"}
+                <input
+                  type="url"
+                  required={kind === "group"}
+                  value={row.link || ""}
+                  placeholder="https://"
+                  onChange={(e) => update("link", e.target.value)}
+                />
+              </label>
+            )}
+            {["reviews", "faq", "campaign", "banner", "steps"].includes(
+              kind,
+            ) && (
+              <label>
+                {kind === "faq"
+                  ? "Jawaban"
+                  : kind === "reviews"
+                    ? "Isi testimoni"
+                    : "Deskripsi"}
+                <textarea
+                  required
+                  maxLength={banner && !row.id ? 110 : 500}
+                  rows={3}
+                  value={row.description || ""}
+                  onChange={(e) => update("description", e.target.value)}
+                />
+              </label>
+            )}
+            {["gallery", "product", "campaign", "banner"].includes(kind) && (
+              <label>
+                Foto {kind !== "gallery" && <small>• opsional</small>}
+                <div className="row">
+                  {row.image && (
+                    <img className="mini thumb" src={photo(row.image)} alt="" />
+                  )}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={upload}
+                    disabled={processing}
+                    required={kind === "gallery" && !row.image}
+                  />
+                </div>
+              </label>
+            )}
+          </>
+        )}
+        {(error || problem) && <p role="alert">{problem || error}</p>}
+        <div className="row">
+          <button className="btn light" type="button" onClick={close}>
+            Batal
+          </button>
+          <button
+            className={"btn " + (remove ? "danger" : "dark")}
+            disabled={busy || processing || !!problem}
+          >
+            {remove
+              ? "Hapus"
+              : processing
+                ? "Memproses…"
+                : busy
+                  ? "Menyimpan…"
+                  : "Simpan"}
+          </button>
         </div>
-      </div>
-    </div>
+      </form>
+    </dialog>
   );
-
+}
+function Login({ setup, send, busy, error }) {
+  const [password, set] = useState(""),
+    [again, confirm] = useState(""),
+    [visible, toggle] = useState(false);
   return (
-    <div className="min-h-screen bg-pink-50/30 flex text-zinc-900 overflow-x-hidden">
-      {/* Desktop Permanent Sidebar */}
-      <aside className="hidden lg:flex w-64 lg:w-72 bg-white border-r border-pink-100 flex-col justify-between p-5 shrink-0 sticky top-0 h-screen overflow-y-auto">
-        {sidebarContent}
-      </aside>
-
-      {/* Mobile Slide-Over Sidebar */}
-      {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-zinc-950/40 backdrop-blur-xs"
-            onClick={() => setMobileNavOpen(false)}
-          />
-          <aside className="relative z-10 w-72 max-w-[85vw] bg-white h-full p-5 overflow-y-auto shadow-xl">
-            {sidebarContent}
-          </aside>
+    <main className="entry">
+      <div className="entryBox">
+        <div className="entryArt">
+          <Brand />
+          <div>
+            <h2>
+              Ruang admin
+              <i />
+            </h2>
+            <p>Jastip & Rental Powerbank</p>
+          </div>
+          <img src="/bunny.svg" alt="" />
         </div>
-      )}
-
-      {/* Main Canvas */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar Header */}
-        <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-pink-100 px-4 sm:px-8 py-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <button
-              type="button"
-              aria-label="Buka menu navigasi"
-              onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-pink-100 text-zinc-700 hover:bg-pink-50 shrink-0"
-            >
-              <Menu size={20} />
-            </button>
-            <label className="flex items-center gap-2.5 rounded-full border border-pink-100 bg-pink-50/40 px-4 min-h-[44px] w-full max-w-md">
-              <Search size={16} className="text-zinc-400 shrink-0" />
+        <form
+          className="dashform"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send({ action: setup ? "setup" : "login", password });
+          }}
+        >
+          <span className="local">
+            <LockKeyhole size={15} /> Admin TIXIE'S
+          </span>
+          <h3>{setup ? "Buat kata sandi admin" : "Masuk ke dashboard"}</h3>
+          <p>
+            {setup
+              ? "Buat kata sandi untuk admin lokal."
+              : "Gunakan kata sandi admin toko TIXIE'S."}
+          </p>
+          <label>
+            Kata sandi
+            <div className="relative">
               <input
-                type="search"
-                className="w-full bg-transparent outline-none text-sm text-zinc-900 placeholder:text-zinc-400"
-                placeholder="Cari produk, transaksi, varian…"
-                value={query}
-                onChange={(e) => Q(e.target.value)}
+                type={visible ? "text" : "password"}
+                required
+                autoComplete={setup ? "new-password" : "current-password"}
+                minLength={12}
+                maxLength={128}
+                value={password}
+                onChange={(e) => set(e.target.value)}
+                placeholder="Minimal 12 karakter"
+              />
+              <button
+                type="button"
+                className="reveal"
+                aria-label="Tampilkan atau sembunyikan kata sandi"
+                onClick={() => toggle(!visible)}
+              >
+                {visible ? <EyeOff /> : <Eye />}
+              </button>
+            </div>
+          </label>
+          {setup && (
+            <label>
+              Ulangi kata sandi
+              <input
+                required
+                type={visible ? "text" : "password"}
+                value={again}
+                maxLength={128}
+                autoComplete="new-password"
+                onChange={(e) => confirm(e.target.value)}
               />
             </label>
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            {data.localPreview && (
-              <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-pink-50 border border-pink-200 px-3 py-1 text-xs font-medium text-pink-700">
-                <Sparkles size={12} />
-                Local Preview Mode
-              </span>
-            )}
-            {todayWib && (
-              <span className="hidden md:inline text-xs text-zinc-500 font-medium">
-                {todayWib}
-              </span>
-            )}
-            <button
-              type="button"
-              aria-label="Notifikasi"
-              className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full border border-pink-100 bg-white text-zinc-600 hover:bg-pink-50 transition-colors"
-            >
-              <Bell size={18} />
-              <span className="absolute top-2.5 right-2.5 size-2 rounded-full bg-pink-500" />
-            </button>
-          </div>
-        </header>
-
-        {/* Main Content Area */}
-        <main className="p-4 sm:p-8 max-w-6xl w-full mx-auto space-y-6">
-          {!storeOpen && (
-            <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs sm:text-sm text-amber-900 flex items-center gap-2">
-              <Moon size={16} className="shrink-0 text-amber-700" />
-              <span>
-                Status toko sedang istirahat: pelanggan diberi keterangan bahwa
-                toko rehat sementara.
-              </span>
-            </div>
           )}
-
-          {edit ? (
-            <form
-              className="bg-white border border-pink-100 rounded-3xl p-6 shadow-sm max-w-xl mx-auto space-y-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                send("save", {
-                  record: ad
-                    ? {
-                        ...edit,
-                        section: kind,
-                        demo:
-                          ["gallery", "reviews"].includes(kind) && !!edit.demo,
-                        order: Number(edit.order || 0),
-                      }
-                    : {
-                        ...edit,
-                        demo: false,
-                        price: Number(edit.price),
-                        variants: String(edit.variants || "")
-                          .split(",")
-                          .map((x) => x.trim())
-                          .filter(Boolean),
-                      },
-                });
+          {setup && again && password !== again && (
+            <p role="alert">Kata sandi belum sama.</p>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <button
+            className="btn dark"
+            disabled={busy || (setup && password !== again)}
+          >
+            {busy ? "Memeriksa…" : setup ? "Buat & masuk" : "Masuk"}{" "}
+            <ArrowRight />
+          </button>
+          <a className="backHome" href="/">
+            <ArrowLeft size={16} /> Kembali ke toko
+          </a>
+        </form>
+      </div>
+    </main>
+  );
+}
+function Stat({ title, value, icon: Icon, tint, detail, onClick }) {
+  return (
+    <button className="dashCard stat" onClick={onClick}>
+      <div className="row">
+        <span className="sicon" style={{ background: tint }}>
+          <Icon />
+        </span>
+        <ChevronRight size={17} />
+      </div>
+      <p>{title}</p>
+      <strong>{value}</strong>
+      <small>{detail}</small>
+    </button>
+  );
+}
+function Overview({ data, scope, edit, go }) {
+  const active = (x) => scope < 0 || scope === x.service;
+  const products = data.product.filter(active),
+    orders = data.order
+      .filter(active)
+      .sort((a, b) => b.date.localeCompare(a.date));
+  const stock = products.filter((p) => p.status === "Tersedia").length;
+  const done = orders.filter((o) => o.status === "Selesai");
+  const revenue = done.reduce((a, o) => a + o.price, 0);
+  const slices = statuses.map(
+    (s) => products.filter((p) => p.status === s).length,
+  );
+  const colors = ["#f95c99", "#ffc15d", "#b6a1ee"];
+  const a = (100 * slices[0]) / (products.length || 1),
+    b = (100 * (slices[0] + slices[1])) / (products.length || 1);
+  return (
+    <>
+      <div className="dashHero">
+        <div>
+          <span className="local">
+            <ShieldCheck size={16} /> Admin TIXIE'S
+          </span>
+          <h1>
+            Halo, Admin! <i>♡</i>
+          </h1>
+          <p>Kelola produk, pesanan, dan konten Tixie di sini.</p>
+          <button className="btn dark" onClick={() => edit("product")}>
+            <Plus />
+            Tambah produk
+          </button>
+        </div>
+        <img src="/bunny.svg" alt="" />
+      </div>
+      <div className="stats">
+        <Stat
+          title="Total produk"
+          value={products.length}
+          icon={ShoppingBag}
+          tint="#ffe1ee"
+          detail={stock + " tersedia"}
+          onClick={() => go("product")}
+        />
+        <Stat
+          title="Pre-order"
+          value={slices[1]}
+          icon={PackageCheck}
+          tint="#fff1cc"
+          detail="Produk sistem PO"
+          onClick={() => go("product", "Pre-Order")}
+        />
+        <Stat
+          title="Pesanan"
+          value={orders.length}
+          icon={ClipboardList}
+          tint="#eee5ff"
+          detail={
+            orders.filter(
+              (o) => o.status === "Diproses" || o.status === "Menunggu",
+            ).length + " belum selesai"
+          }
+          onClick={() => go("order")}
+        />
+        <Stat
+          title="Omzet"
+          value={money(revenue)}
+          icon={Wallet}
+          tint="#dbf8ef"
+          detail={done.length + " pesanan selesai"}
+          onClick={() => go("order", "Selesai")}
+        />
+      </div>
+      <div className="dashCols">
+        <section className="dashCard">
+          <h3>Status produk</h3>
+          <div className="donutBox">
+            <div
+              className="donut"
+              style={{
+                background: products.length
+                  ? "conic-gradient(" +
+                    colors[0] +
+                    " 0 " +
+                    a +
+                    "%, " +
+                    colors[1] +
+                    " " +
+                    a +
+                    "% " +
+                    b +
+                    "%, " +
+                    colors[2] +
+                    " " +
+                    b +
+                    "% 100%)"
+                  : "#f6e9ee",
               }}
             >
-              <h2 className="text-lg font-bold text-zinc-900">
-                {rent ? "Rental · " : "Jastip · "}
-                {edit.id ? "Edit" : "Tambah"} {label}
-              </h2>
-              {["gallery", "reviews"].includes(kind) && (
-                <label className="flex items-center gap-2 text-sm text-zinc-700 min-h-[44px]">
-                  <input
-                    className="size-4 accent-pink-500"
-                    type="checkbox"
-                    checked={!!edit.demo}
-                    onChange={(e) => E({ ...edit, demo: e.target.checked })}
-                  />
-                  <span>Tandai sebagai contoh</span>
-                </label>
-              )}
-              {field(
-                "name",
-                {
-                  faq: "Pertanyaan",
-                  reviews: "Nama pelanggan",
-                  gallery: "Judul foto",
-                  steps: "Nama langkah",
-                  group: "Nama saluran",
-                }[kind] || (ad ? "Judul" : "Nama produk"),
-                { maxLength: 90 },
-              )}
-              {ad ? (
-                <>
-                  {kind !== "group" && (
-                    <label className="flex flex-col gap-1.5 text-xs font-medium text-zinc-700">
-                      <span>
-                        {kind === "faq"
-                          ? "Jawaban"
-                          : kind === "reviews"
-                            ? "Isi testimoni"
-                            : "Deskripsi"}
-                      </span>
-                      <textarea
-                        maxLength={600}
-                        rows={3}
-                        required={kind !== "gallery"}
-                        value={edit.description || ""}
-                        onChange={(e) =>
-                          E({ ...edit, description: e.target.value })
-                        }
-                        className="rounded-xl border border-pink-200 bg-white p-3 text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-pink-400"
-                      />
-                    </label>
-                  )}
-                  {["ads", "campaign", "group"].includes(kind) &&
-                    field(
-                      "link",
-                      kind === "group"
-                        ? "Tautan saluran WhatsApp"
-                        : "Tautan HTTPS (opsional)",
-                      { type: "url", required: kind === "group" },
-                    )}
-                  {kind === "steps" &&
-                    field("order", "Nomor langkah", { type: "number", min: 1 })}
-                </>
-              ) : (
-                <>
-                  {field("price", rent ? "Tarif per hari (Rp)" : "Harga (Rp)", {
-                    type: "number",
-                    min: 1,
-                  })}
-                  <label className="flex flex-col gap-1.5 text-xs font-medium text-zinc-700">
-                    <span>Status</span>
-                    <select
-                      value={edit.status}
-                      onChange={(e) => E({ ...edit, status: e.target.value })}
-                      className="min-h-[44px] rounded-xl border border-pink-200 bg-white px-3 text-sm text-zinc-900"
-                    >
-                      {["Tersedia", "Tidak Tersedia", "Pre-Order"]
-                        .filter((x) => !rent || x !== "Pre-Order")
-                        .map((x) => (
-                          <option key={x}>{x}</option>
-                        ))}
-                    </select>
-                  </label>
-                  {field("variants", "Varian opsional, pisahkan dengan koma", {
-                    required: false,
-                    placeholder: rent
-                      ? "10.000 mAh, Fast Charge 22.5W"
-                      : "Pink, Hitam, Putih",
-                  })}
-                </>
-              )}
-              {!["group", "steps", "faq"].includes(kind) && (
-                <>
-                  <label className="flex flex-col gap-1.5 text-xs font-medium text-zinc-700">
-                    <span>Unggah gambar</span>
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      onChange={(e) => upload(e.target.files[0])}
-                      className="text-xs text-zinc-600"
-                    />
-                  </label>
-                  {field("image", "Atau gunakan URL gambar HTTPS", {
-                    required:
-                      !edit.image && !["reviews", "campaign"].includes(kind),
-                    value: (edit.image || "").startsWith("https:")
-                      ? edit.image
-                      : "",
-                    type: "url",
-                    placeholder: edit.image
-                      ? "Gambar sudah dipilih"
-                      : "https://…",
-                  })}
-                  {edit.image && (
-                    <img
-                      src={photo(edit.image)}
-                      className="h-32 mx-auto object-contain rounded-xl bg-pink-50/40 p-2"
-                      alt="Pratinjau"
-                    />
-                  )}
-                </>
-              )}
-              {alertBox}
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  className="min-h-[44px] rounded-xl border border-zinc-200 px-5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
-                  onClick={() => {
-                    E(null);
-                    H("");
-                  }}
-                >
-                  Batal
-                </button>
-                <button
-                  disabled={busy}
-                  className="min-h-[44px] rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white px-6 text-sm font-medium transition-all"
-                >
-                  Simpan
-                </button>
+              <div>
+                {products.length}
+                <small>Produk</small>
               </div>
-            </form>
-          ) : mainTab === "overview" ? (
-            <>
-              {/* A. Welcome Banner */}
-              <section className="bg-white border border-pink-100 rounded-3xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
-                  <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-zinc-900">
-                    {greeting}, Ka Tika! 🌸
-                  </h1>
-                  <p className="mt-1 text-sm text-zinc-500">
-                    Berikut performa katalog jastip konser dan sewa powerbank
-                    toko kamu hari ini.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openNewProduct(false)}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white px-5 text-sm font-medium active:scale-95 transition-all shrink-0"
-                >
-                  <Plus size={16} />
-                  Tambah Jastip
+            </div>
+            <div className="legend">
+              {statuses.map((s, i) => (
+                <button key={s} onClick={() => go("product", s)}>
+                  <i style={{ background: colors[i] }} />
+                  {s}
+                  <b>{slices[i]}</b>
                 </button>
-              </section>
-
-              {/* B. Row 1 - 4 Rich Stat Cards */}
-              <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <div className="bg-white border border-pink-100 rounded-3xl p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-zinc-500">
-                      Total Produk Jastip
-                    </span>
-                    <ShoppingBag size={18} className="text-pink-500" />
-                  </div>
-                  <div className="mt-2 flex items-baseline gap-2">
-                    <p className="text-2xl font-extrabold text-zinc-900 font-mono tabular-nums">
-                      {totalJastip}
-                    </p>
-                    <span className="rounded-full bg-emerald-50 text-emerald-700 px-2 py-0.5 text-[11px] font-medium">
-                      +12% tren
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-zinc-500">
-                    {readyJastip} Ready · {poJastip} Pre-Order
-                  </p>
-                </div>
-
-                <div className="bg-white border border-pink-100 rounded-3xl p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-zinc-500">
-                      Unit Powerbank Rental
-                    </span>
-                    <BatteryCharging size={18} className="text-amber-600" />
-                  </div>
-                  <div className="mt-2 flex items-baseline gap-2">
-                    <p className="text-2xl font-extrabold text-zinc-900 font-mono tabular-nums">
-                      {totalRentals}
-                    </p>
-                    <span className="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[11px] font-medium">
-                      Status Baterai Siap
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-zinc-500">
-                    {readyRentals} Ready · {rentedOut} Disewa
-                  </p>
-                </div>
-
-                <div className="bg-white border border-pink-100 rounded-3xl p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-zinc-500">
-                      Estimasi Order via WA
-                    </span>
-                    <MessageSquare size={18} className="text-zinc-700" />
-                  </div>
-                  <div className="mt-2 flex items-baseline gap-2">
-                    <p className="text-xl font-extrabold text-zinc-900 font-mono tabular-nums">
-                      {formatIDR(4850000)}
-                    </p>
-                    <span className="rounded-full bg-emerald-50 text-emerald-700 px-2 py-0.5 text-[11px] font-medium">
-                      +8.4% bulan ini
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-zinc-500">
-                    Akumulasi estimasi checkout WA
-                  </p>
-                </div>
-
-                <div className="bg-white border border-pink-100 rounded-3xl p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-zinc-500">
-                      Kepuasan &amp; Ulasan
-                    </span>
-                    <Star size={18} className="text-amber-500" />
-                  </div>
-                  <div className="mt-2 flex items-baseline gap-2">
-                    <p className="text-2xl font-extrabold text-zinc-900 font-mono tabular-nums">
-                      4.9
-                    </p>
-                    <span className="text-xs text-zinc-500">/ 5.0</span>
-                  </div>
-                  <p className="mt-1 text-xs text-zinc-500">
-                    {totalReviews} testimoni pelanggan aktif
-                  </p>
-                </div>
-              </section>
-
-              {/* C. Row 2 - Dual Widget (Visual Bar Chart & Quick Actions) */}
-              <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                <div className="lg:col-span-2 bg-white border border-pink-100 rounded-3xl p-6 shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-                    <div>
-                      <h2 className="text-base font-bold text-zinc-900">
-                        Tren Pesanan 7 Hari Terakhir
-                      </h2>
-                      <p className="text-xs text-zinc-500">
-                        Perbandingan pesanan Jastip vs Rental Powerbank
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3 text-xs text-zinc-600">
-                      <span className="flex items-center gap-1.5">
-                        <span className="size-2.5 rounded-sm bg-zinc-900" />
-                        Jastip
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <span className="size-2.5 rounded-sm bg-pink-400" />
-                        Rental
-                      </span>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-7 gap-2 sm:gap-4 items-end h-44 pt-4 border-b border-pink-100 pb-2">
-                    {WEEKLY_TREND.map((item) => (
-                      <div
-                        key={item.day}
-                        className="flex flex-col items-center gap-2 h-full justify-end"
-                      >
-                        <div className="flex items-end gap-1 sm:gap-1.5 h-32 w-full justify-center">
-                          <div
-                            className="w-2.5 sm:w-3.5 rounded-t-md bg-zinc-900 transition-all duration-300"
-                            style={{ height: `${item.jastip}%` }}
-                            title={`Jastip ${item.day}: ${item.jastip}%`}
-                          />
-                          <div
-                            className="w-2.5 sm:w-3.5 rounded-t-md bg-pink-400 transition-all duration-300"
-                            style={{ height: `${item.rental}%` }}
-                            title={`Rental ${item.day}: ${item.rental}%`}
-                          />
-                        </div>
-                        <span className="text-[11px] font-medium text-zinc-500">
-                          {item.day}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="bg-white border border-pink-100 rounded-3xl p-6 shadow-sm flex flex-col justify-between gap-4">
-                  <div>
-                    <h2 className="text-base font-bold text-zinc-900">
-                      Aksi Cepat
-                    </h2>
-                    <p className="text-xs text-zinc-500 mt-0.5">
-                      Pintasan kelola stok dan layanan toko
-                    </p>
-                  </div>
-                  <div className="space-y-2.5">
-                    <button
-                      type="button"
-                      onClick={() => openNewProduct(false)}
-                      className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs sm:text-sm font-medium transition-all"
-                    >
-                      <Plus size={16} />
-                      Tambah Jastip Baru
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openNewProduct(true)}
-                      className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-pink-50 hover:bg-pink-100 text-zinc-900 border border-pink-200 text-xs sm:text-sm font-medium transition-all"
-                    >
-                      <Plus size={16} />
-                      Tambah Powerbank
-                    </button>
-                    <a
-                      href="/"
-                      target="_blank"
-                      className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-zinc-200 hover:bg-zinc-50 text-zinc-700 text-xs sm:text-sm font-medium transition-all"
-                    >
-                      <MessageSquare size={15} />
-                      Buka Halaman Toko
-                    </a>
-                  </div>
-                  <div className="rounded-2xl bg-pink-50/70 border border-pink-100 p-3 text-xs text-zinc-600">
-                    <strong className="text-zinc-900 block mb-0.5">
-                      Info Deposit Rental
-                    </strong>
-                    Semua penyewa wajib konfirmasi identitas &amp; jadwal
-                    pengembalian via WA admin.
-                  </div>
-                </div>
-              </section>
-
-              {/* D. Row 3 - Ringkasan Produk Terbaru */}
-              <section className="bg-white border border-pink-100 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-base font-bold text-zinc-900">
-                      Produk Jastip Terkini
-                    </h2>
-                    <p className="text-xs text-zinc-500">
-                      {rows.length} produk cocok dengan pencarian saat ini
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => switchTab("jastip")}
-                    className="text-xs font-medium text-pink-600 hover:underline"
-                  >
-                    Kelola semua →
-                  </button>
-                </div>
-                {notice && (
-                  <p className="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2.5 text-xs">
-                    {notice}
-                  </p>
-                )}
-                {!rows.length ? (
-                  <p className="py-8 text-center text-sm text-zinc-500">
-                    Belum ada produk di database. Klik{" "}
-                    <button
-                      type="button"
-                      onClick={() => openNewProduct(false)}
-                      className="font-medium text-pink-600 underline"
-                    >
-                      + Tambah Jastip
-                    </button>{" "}
-                    untuk memasukkan produk perdana!
-                  </p>
-                ) : (
-                  <div className="divide-y divide-pink-100">
-                    {rows.slice(0, 5).map((x) => (
-                    <div
-                      key={x.id || x.name}
-                      className="py-3.5 flex flex-col sm:flex-row sm:items-center gap-3 justify-between"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <AdminThumb src={x.image} alt={x.name} />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <b className="text-sm font-semibold text-zinc-900 truncate">
-                              {x.name}
-                            </b>
-                            <span
-                              className={
-                                "rounded-full px-2.5 py-0.5 text-[11px] font-medium " +
-                                statusBadgeStyle(x.status)
-                              }
-                            >
-                              {x.status}
-                            </span>
-                          </div>
-                          <p className="text-xs text-zinc-500 font-mono mt-0.5">
-                            {formatIDR(x.price)}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => toggleStock(x, "products")}
-                          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-pink-100 bg-pink-50/60 hover:bg-pink-100/70 px-3 text-xs font-medium text-zinc-800"
-                        >
-                          {x.status === "Tersedia" ? (
-                            <>
-                              <CheckCircle2
-                                size={15}
-                                className="text-emerald-600"
-                              />
-                              <span>Ready</span>
-                            </>
-                          ) : (
-                            <>
-                              <PauseCircle
-                                size={15}
-                                className="text-zinc-500"
-                              />
-                              <span>Set Ready</span>
-                            </>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={"Edit " + x.name}
-                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-zinc-200 text-zinc-700 hover:bg-zinc-50"
-                          onClick={() => {
-                            setMainTab("jastip");
-                            E({
-                              ...x,
-                              variants: Array.isArray(x.variants)
-                                ? x.variants.join(", ")
-                                : x.variants || "",
-                            });
-                            window.scrollTo({ top: 0, behavior: "smooth" });
-                          }}
-                        >
-                          <Pencil size={16} />
-                        </button>
-                      </div>
-                    </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            </>
+              ))}
+            </div>
+          </div>
+        </section>
+        <section className="dashCard">
+          <div className="row">
+            <h3>Pesanan terbaru</h3>
+            <button className="linkPink" onClick={() => go("order")}>
+              Lihat semua
+            </button>
+          </div>
+          {orders.length ? (
+            orders.slice(0, 3).map((o) => (
+              <button
+                className="recent"
+                key={o.id}
+                onClick={() => edit("order", o)}
+              >
+                <span>
+                  {o.name}
+                  <small>
+                    {names[o.service]} • {o.status}
+                  </small>
+                </span>
+                {money(o.price)}
+              </button>
+            ))
           ) : (
-            <section className="bg-white border border-pink-100 rounded-3xl p-5 sm:p-6 shadow-sm space-y-5">
-              {/* Sub-section & scope selector for Banner Promo / Testimoni & FAQ */}
-              {(mainTab === "promo" || mainTab === "community") && (
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-pink-100">
-                  <div className="flex flex-wrap gap-2">
-                    {SUB_SECTIONS[mainTab].map((sub) => (
-                      <button
-                        key={sub.id}
-                        type="button"
-                        onClick={() => {
-                          setSubKind(sub.id);
-                          Q("");
-                        }}
-                        className={
-                          "min-h-[40px] rounded-full px-3.5 text-xs font-medium transition-all " +
-                          (subKind === sub.id
-                            ? "bg-pink-500 text-white"
-                            : "bg-white text-zinc-600 border border-pink-100 hover:bg-pink-50")
-                        }
-                      >
-                        {sub.label} ({list(sub.id).length})
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-1.5 bg-pink-50/60 border border-pink-100 rounded-full p-1">
-                    {["jastip", "rental"].map((scope) => (
-                      <button
-                        key={scope}
-                        type="button"
-                        onClick={() => setPromoScope(scope)}
-                        className={
-                          "rounded-full px-3 py-1 text-xs font-medium capitalize transition-all " +
-                          (promoScope === scope
-                            ? "bg-white text-zinc-900 shadow-xs"
-                            : "text-zinc-500 hover:text-zinc-800")
-                        }
-                      >
-                        {scope}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-bold text-zinc-900">
-                  Kelola {label}
-                </h2>
-                {!(kind === "group" && list(kind).length > 0) && (
-                  <button
-                    type="button"
-                    className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white px-4 text-sm font-medium active:scale-95 transition-all"
-                    onClick={() =>
-                      E({
-                        name: "",
-                        date: new Date().toISOString(),
-                        image: "",
-                        ...(ad
-                          ? {
-                              description: "",
-                              link: "",
-                              order: list(kind).length + 1,
-                            }
-                          : {
-                              price: "",
-                              color: "#ffe1ed",
-                              variants: "",
-                              status: "Tersedia",
-                            }),
-                      })
-                    }
-                  >
-                    <Plus size={16} />
-                    Tambah {label}
-                  </button>
-                )}
-              </div>
-
-              {alertBox}
-              {notice && (
-                <p className="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2.5 text-xs sm:text-sm">
-                  {notice}
-                </p>
-              )}
-
-              {!rows.length ? (
-                <p className="py-10 text-center text-sm text-zinc-500">
-                  {kind === "ads" && !query
-                    ? "Belum ada iklan. Banner bawaan tampil di beranda."
-                    : !query
-                      ? "Belum ada produk di database. Klik + Tambah untuk memasukkan produk perdana!"
-                      : "Belum ada data yang sesuai."}
-                </p>
-              ) : (
-                <div className="divide-y divide-pink-100">
-                  {rows.map((x) => (
-                    <div
-                      key={x.id || x.name}
-                      className="py-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between"
-                    >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        {!["faq", "steps", "group"].includes(kind) && (
-                          <AdminThumb src={x.image} alt={x.name} />
-                        )}
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <b className="text-sm sm:text-base font-semibold text-zinc-900 truncate">
-                              {x.name}
-                            </b>
-                            {x.demo && (
-                              <span className="rounded-full bg-zinc-100 text-zinc-600 px-2 py-0.5 text-[11px] font-medium">
-                                Contoh
-                              </span>
-                            )}
-                            {!ad && (
-                              <span
-                                className={
-                                  "rounded-full px-2.5 py-0.5 text-[11px] font-medium " +
-                                  statusBadgeStyle(x.status)
-                                }
-                              >
-                                {x.status}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-zinc-500 mt-1 line-clamp-2 break-words">
-                            {ad
-                              ? x.description || x.link || "Tanpa deskripsi"
-                              : `${formatIDR(x.price)}${rent ? " / hari" : ""}${
-                                  Array.isArray(x.variants) && x.variants.length
-                                    ? " · " + x.variants.join(", ")
-                                    : ""
-                                }`}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
-                        {!ad && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => toggleStock(x)}
-                            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-pink-100 bg-pink-50/60 hover:bg-pink-100/70 px-3 text-xs font-medium text-zinc-800 transition-colors"
-                          >
-                            {x.status === "Tersedia" ? (
-                              <>
-                                <CheckCircle2
-                                  size={15}
-                                  className="text-emerald-600"
-                                />
-                                <span>Ready</span>
-                              </>
-                            ) : (
-                              <>
-                                <PauseCircle
-                                  size={15}
-                                  className="text-zinc-500"
-                                />
-                                <span>Set Ready</span>
-                              </>
-                            )}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          aria-label={"Edit " + x.name}
-                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-zinc-200 text-zinc-700 hover:bg-zinc-50 transition-colors"
-                          onClick={() => {
-                            E(
-                              ad
-                                ? x
-                                : {
-                                    ...x,
-                                    variants: Array.isArray(x.variants)
-                                      ? x.variants.join(", ")
-                                      : x.variants || "",
-                                  },
-                            );
-                            window.scrollTo({ top: 0, behavior: "smooth" });
-                          }}
-                        >
-                          <Pencil size={17} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={"Hapus " + x.name}
-                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 transition-colors"
-                          disabled={busy}
-                          onClick={() => {
-                            if (confirm("Hapus " + x.name + " dari toko?"))
-                              send("delete", { record: { id: x.id } });
-                          }}
-                        >
-                          <Trash2 size={17} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
+            <div className="noOrders">
+              <ClipboardList />
+              <b>Belum ada pesanan</b>
+              <button className="linkPink" onClick={() => edit("order")}>
+                + Catat pesanan pertama
+              </button>
+            </div>
           )}
-        </main>
+        </section>
       </div>
+      <p className="note">
+        Catat pesanan WhatsApp secara manual. Omzet dihitung dari total pesanan
+        selesai untuk seluruh periode di browser ini.
+      </p>
+    </>
+  );
+}
+export default function Dashboard() {
+  const [session, set] = useState(null),
+    [busy, wait] = useState(false),
+    [error, warn] = useState(""),
+    [tab, select] = useState("overview"),
+    [scope, filter] = useState(-1),
+    [draft, change] = useState(null),
+    [query, search] = useState(""),
+    [status, limit] = useState(""),
+    [message, tell] = useState("");
+  async function send(body) {
+    wait(true);
+    warn("");
+    try {
+      const value = await adminRequest(body, session);
+      set(value);
+      change(null);
+      if (body?.kind) {
+        tell(
+          body.action === "remove" ? "Data dihapus." : "Perubahan tersimpan.",
+        );
+        search("");
+        limit("");
+        if (scope >= 0 && body.row.service !== scope) filter(-1);
+      }
+      if (body?.action === "logout") {
+        go("overview");
+        filter(-1);
+      }
+    } catch (err) {
+      if (err.status === 401) {
+        set({ setup: false, store: null });
+        change(null);
+      }
+      warn(err.message || "Gagal terhubung. Coba lagi.");
+    } finally {
+      wait(false);
+    }
+  }
+  useEffect(() => {
+    send();
+    const refresh = (e) => {
+      if (e.persisted) location.reload();
+    };
+    window.addEventListener("pageshow", refresh);
+    return () => window.removeEventListener("pageshow", refresh);
+  }, []);
+  useEffect(() => {
+    if (message) {
+      const t = setTimeout(() => tell(""), 3000);
+      return () => clearTimeout(t);
+    }
+  }, [message]);
+  function go(k, s = "") {
+    select(k);
+    limit(s);
+    search("");
+    tell("");
+    window.scrollTo(0, 0);
+  }
+  function edit(
+    kind,
+    initial = {
+      service: scope < 0 ? 0 : scope,
+      status: kind === "order" ? stages[0] : statuses[0],
+      date: kind === "order" ? dateID() : new Date().toISOString(),
+    },
+    remove = false,
+  ) {
+    warn("");
+    change({ kind, initial, remove });
+  }
+  if (!session)
+    return (
+      <div className="entry">
+        {error ? (
+          <button className="btn dark" onClick={() => send()}>
+            Coba lagi
+          </button>
+        ) : (
+          "Membuka ruang admin…"
+        )}
+      </div>
+    );
+  if (!session.store)
+    return (
+      <Login setup={session.setup} send={send} error={error} busy={busy} />
+    );
+  const data = session.store;
+  const list = (data[tab] || []).filter(
+    (x) =>
+      (scope < 0 || x.service === scope) &&
+      (!status || status === x.status) &&
+      x.name.toLowerCase().includes(query.toLowerCase().trim()),
+  );
+  const options = tab === "product" ? statuses : tab === "order" ? stages : [];
+  return (
+    <div className="dash" onErrorCapture={fallback}>
+      <aside>
+        <Brand />
+        <span className="navLabel">MENU ADMIN</span>
+        <div className="sideLinks">
+          {Object.entries(menu).map(([key, [name, Icon]]) => (
+            <button
+              key={key}
+              aria-current={tab === key ? "page" : undefined}
+              onClick={() => go(key)}
+            >
+              <Icon />
+              {name}
+            </button>
+          ))}
+        </div>
+        <div className="sideActions">
+          <a href="/">
+            <ExternalLink />
+            Lihat toko
+          </a>
+          <button onClick={() => send({ action: "logout" })}>
+            <LogOut />
+            Keluar
+          </button>
+        </div>
+      </aside>
+      <main>
+        {session.unreadable && (
+          <p role="alert">
+            Tidak dapat membuka pesanan di browser ini. Data omzet tidak
+            tersedia.
+          </p>
+        )}
+        {session.localPreview && (
+          <p className="note">
+            Mode lokal • Perubahan admin hanya tersimpan di browser ini.
+          </p>
+        )}
+        <div className="dashTitle">
+          <div>
+            <small>Dashboard admin</small>
+            <h2>{menu[tab][0]}</h2>
+          </div>
+          <div className="scopes">
+            {["Semua", "Jastip", "Rental"].map((s, i) => (
+              <button
+                key={s}
+                aria-pressed={scope === i - 1}
+                onClick={() => {
+                  filter(i - 1);
+                  limit("");
+                  search("");
+                }}
+              >
+                {i === 1 ? (
+                  <ShoppingBag />
+                ) : i === 2 ? (
+                  <BatteryCharging />
+                ) : null}
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+        {message && (
+          <div className="dashNotice" role="status">
+            <Check />
+            {message}
+          </div>
+        )}
+        {error && !draft && <p role="alert">{error}</p>}
+        {tab === "overview" ? (
+          <Overview data={data} scope={scope} edit={edit} go={go} />
+        ) : (
+          <>
+            <section className="dashCard">
+              <div className="listBar">
+                <label>
+                  <Search />
+                  <input
+                    type="search"
+                    placeholder={"Cari " + label[tab] + "…"}
+                    aria-label="Cari data"
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                </label>
+                {options.length > 0 && (
+                  <select
+                    aria-label="Filter status"
+                    value={status}
+                    onChange={(e) => limit(e.target.value)}
+                  >
+                    <option value="">Semua status</option>
+                    {options.map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                )}
+                <button className="btn dark" onClick={() => edit(tab)}>
+                  <Plus />
+                  Tambah {label[tab]}
+                </button>
+              </div>
+              {tab === "order" && (
+                <p className="note mb-4">
+                  Masukkan total pesanan dari WhatsApp secara manual. Gunakan
+                  referensi tanpa data pribadi. Pesanan hanya tersimpan di
+                  browser ini dan akan hilang jika data situs dihapus.
+                </p>
+              )}
+              {!list.length && (
+                <div className="empty">Belum ada data yang sesuai.</div>
+              )}
+              {list.map((row) => (
+                <div className="record" key={row.id}>
+                  {row.image && (
+                    <img className="thumb" src={photo(row.image)} alt="" />
+                  )}
+                  <div className="recordTitle">
+                    <b>{row.name}</b>
+                    <small>
+                      {names[row.service]}
+                      {tab === "order"
+                        ? " • " + dateLabel(row.date)
+                        : row.subtitle
+                          ? " • " + row.subtitle
+                          : row.variants?.length
+                            ? " • " + row.variants.join(", ")
+                            : ""}
+                    </small>
+                    {row.description && <small>{row.description}</small>}
+                  </div>
+                  {row.status && (
+                    <div className="recordPrice">
+                      <b>
+                        {money(row.price)}
+                        {row.rent ? " / hari" : ""}
+                      </b>
+                      <small>{row.status}</small>
+                    </div>
+                  )}
+                  <div className="flex gap-2 recordActions">
+                    <button
+                      aria-label={"Edit " + row.name}
+                      className="round"
+                      onClick={() => edit(tab, row)}
+                    >
+                      <Pencil />
+                    </button>
+                    <button
+                      className="round"
+                      aria-label={"Hapus " + row.name}
+                      onClick={() => edit(tab, row, true)}
+                    >
+                      <Trash2 />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          </>
+        )}
+      </main>
+      {draft && (
+        <Editor
+          draft={draft}
+          busy={busy}
+          error={error}
+          close={() => {
+            change(null);
+            warn("");
+          }}
+          save={send}
+        />
+      )}
     </div>
   );
 }

@@ -1,2 +1,6 @@
 backend/
 .admin-hash*
+.tixie-local/
+.handoff/
+*.zip
+.env*

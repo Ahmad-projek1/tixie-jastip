@@ -19,3 +19,9 @@ Gunakan CATALOG_TOKEN acak yang sama di server Rust dan Next.js. Untuk Supabase 
 
 ## Dua layanan
 Jastip di / dan sewa harian di /rental. Jalankan juga backend/ads.sql untuk tabel rentals dan rentalads. Konten nonproduk disimpan berdasarkan section pada ads dan rentalads. Jalankan backend/example.sql sekali hanya untuk contoh, kosongkan SEED_EXAMPLES saat menjalankan layanan biasa. Pilih layanan di /kelola untuk mengelola data masing-masing. Saluran WA memakai tautan whatsapp.com/channel/ atau permintaan via chat admin. Tarif per unit per hari, tanggal berdasarkan WIB, tanpa penguncian stok otomatis. Ganti contoh produk, campaign, dan testimoni dengan data nyata sebelum publikasi.
+
+## Rilis TIXIE'S 2.0
+
+Beranda ada di /, katalog titip di /jastip, rental di /rental, dan dashboard di /kelola. Produksi membutuhkan RUST_API, CATALOG_TOKEN, dan ADMIN_PASSWORD. Gunakan WA_NUMBER untuk nomor tujuan WhatsApp. Jika API produksi bermasalah, toko memberi tahu pelanggan dan menawarkan kontak admin. Data contoh hanya digunakan di lingkungan lokal tanpa RUST_API. Kredensial preview lokal dan arsip Antigravity tidak ikut dirilis.
+
+Produk serta konten dikelola melalui API Rust yang sudah ada. Pesanan WhatsApp dicatat secara manual. Catatan tersebut disimpan terenkripsi di browser admin untuk domain yang sedang digunakan. Gunakan referensi tanpa data pribadi. Hanya admin yang sudah masuk bisa membuka catatan lewat server. Catatan tidak disinkronkan lintas perangkat atau domain. Penghapusan data browser atau penggantian CATALOG_TOKEN dapat menyebabkan catatan tidak bisa diakses. Omzet hanya menghitung pesanan selesai yang tersedia di perangkat itu.

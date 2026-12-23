@@ -1,3 +1,4 @@
+import { orders } from "./orders";
 import { ready, isLocalPreview } from "../ready";
 import sample from "../../sample.json";
 import demo from "../../demo.json";
@@ -15,6 +16,7 @@ const file = ".admin-hash";
 const json = (data, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 const setup = () =>
+  !process.env.VERCEL &&
   !process.env.ADMIN_PASSWORD &&
   process.env.ADMIN_SETUP === "local" &&
   !fs.existsSync(file);
@@ -86,13 +88,15 @@ export async function GET() {
 export async function POST(req) {
   if (isLocalPreview()) {
     const body = await req.json().catch(() => ({}));
-    return json({ ok: true, localPreview: true, ...body });
+    return json({ ok: true, localPreview: true });
   }
   if (!ready()) return json({ error: "Panel belum aktif." }, 503);
   if (req.headers.get("x-tixie") !== "1") return json({}, 403);
   const jar = await cookies(),
     id = jar.get("tixieAdmin")?.value;
-  const { action, password, kind, record } = await req.json();
+  const input = await req.json().catch(() => null);
+  if (!input) return json({}, 400);
+  const { action, password, kind, record } = input;
   if (action === "logout") {
     jar.set("tixieAdmin", "", { path: "/kelola", maxAge: 0, httpOnly: true });
     return json({});
@@ -137,7 +141,9 @@ export async function POST(req) {
     const key = payload + "." + sign(payload);
     jar.set("tixieAdmin", key, {
       httpOnly: true,
-      secure: !req.nextUrl.hostname.includes("localhost"),
+      secure:
+        !!process.env.VERCEL ||
+        req.headers.get("x-forwarded-proto") === "https",
       sameSite: "lax",
       path: "/kelola",
       maxAge: 28800,
@@ -146,11 +152,13 @@ export async function POST(req) {
   }
   if (!active(id))
     return json({ error: "Sesi berakhir. Muat ulang untuk masuk." }, 401);
+  if (kind === "order") return orders(input, json);
   if (
     !["products", "ads", "rentals", "rentalads"].includes(kind) ||
     !["save", "delete"].includes(action)
   )
     return json({}, 400);
+  if (!record || typeof record !== "object") return json({}, 400);
   const { id: sku, ...item } = record;
   if (action === "save") {
     const section = item.section || "ads";
@@ -170,7 +178,11 @@ export async function POST(req) {
       item.name.trim() &&
       item.name.length <= 90 &&
       typeof item.image === "string" &&
-      ((optional && !item.image) ||
+      (((optional ||
+        kind === "products" ||
+        kind === "rentals" ||
+        section === "ads") &&
+        !item.image) ||
         /^(https:\/\/|data:image\/(png|webp|jpeg);base64,|[\w-]+\.(png|jpg|webp)$)/.test(
           item.image,
         )) &&
