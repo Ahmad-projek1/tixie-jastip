@@ -1027,8 +1027,21 @@ export default function Admin() {
                     {notice}
                   </p>
                 )}
-                <div className="divide-y divide-pink-100">
-                  {rows.slice(0, 5).map((x) => (
+                {!rows.length ? (
+                  <p className="py-8 text-center text-sm text-zinc-500">
+                    Belum ada produk di database. Klik{" "}
+                    <button
+                      type="button"
+                      onClick={() => openNewProduct(false)}
+                      className="font-medium text-pink-600 underline"
+                    >
+                      + Tambah Jastip
+                    </button>{" "}
+                    untuk memasukkan produk perdana!
+                  </p>
+                ) : (
+                  <div className="divide-y divide-pink-100">
+                    {rows.slice(0, 5).map((x) => (
                     <div
                       key={x.id || x.name}
                       className="py-3.5 flex flex-col sm:flex-row sm:items-center gap-3 justify-between"
@@ -1098,8 +1111,9 @@ export default function Admin() {
                         </button>
                       </div>
                     </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </section>
             </>
           ) : (
@@ -1192,7 +1206,9 @@ export default function Admin() {
                 <p className="py-10 text-center text-sm text-zinc-500">
                   {kind === "ads" && !query
                     ? "Belum ada iklan. Banner bawaan tampil di beranda."
-                    : "Belum ada data yang sesuai."}
+                    : !query
+                      ? "Belum ada produk di database. Klik + Tambah untuk memasukkan produk perdana!"
+                      : "Belum ada data yang sesuai."}
                 </p>
               ) : (
                 <div className="divide-y divide-pink-100">
