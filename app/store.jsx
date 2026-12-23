@@ -46,6 +46,11 @@ export default async function Store({ mode = "home" }) {
     ["products", "rentals", "ads", "rentalads"].map(read),
   );
   const data = catalog({ products, rentals, ads, rentalads });
+  data.product = data.product.map((p) =>
+    !p.rent && p.available === 0 && p.status === "Tersedia"
+      ? { ...p, status: "Tidak Tersedia" }
+      : p,
+  );
   for (const [i, [name, subtitle, description]] of slides.entries()) {
     const service = (i + 2) % 3;
     if (!data.banner.some((r) => r.service === service))

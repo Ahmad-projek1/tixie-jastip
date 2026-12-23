@@ -161,6 +161,17 @@ export async function POST(req) {
   if (!record || typeof record !== "object") return json({}, 400);
   const { id: sku, ...item } = record;
   if (action === "save") {
+    delete item.available;
+    if (
+      item.stock != null &&
+      (!Number.isSafeInteger(item.stock) ||
+        item.stock < 0 ||
+        item.stock > 999999)
+    )
+      return json(
+        { error: "Stok harus berupa bilangan bulat antara 0 dan 999.999." },
+        400,
+      );
     const section = item.section || "ads";
     const optional =
       kind.endsWith("ads") &&
@@ -214,5 +225,13 @@ export async function POST(req) {
       delete: action === "delete",
     }),
   });
+  if (r.status === 409)
+    return json(
+      {
+        error:
+          "Ada pesanan terkait. Periksa stok atau selesaikan pesanan sebelum menghapus produk.",
+      },
+      409,
+    );
   return r.ok ? json({}) : json({ error: "Perubahan gagal disimpan." }, 502);
 }

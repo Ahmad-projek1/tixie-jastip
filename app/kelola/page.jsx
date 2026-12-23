@@ -28,6 +28,15 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
+import {
+  CalendarRange,
+  ChartColumn,
+  History as HistoryIcon,
+  ReceiptText,
+  RefreshCw,
+} from "lucide-react";
+import { OrderFields, Calendar, Report, History, Invoice } from "./ledger";
+import { mergeLedger, readLedger } from "./client";
 import { adminRequest } from "./client";
 import { ListOrdered, Radio } from "lucide-react";
 import {
@@ -43,6 +52,9 @@ import "./dashboard.css";
 const menu = {
   overview: ["Ringkasan", LayoutDashboard],
   order: ["Pesanan", ClipboardList],
+  calendar: ["Kalender", CalendarRange],
+  report: ["Keuangan", ChartColumn],
+  history: ["Riwayat", HistoryIcon],
   product: ["Produk", ShoppingBag],
   banner: ["Banner", Photo],
   campaign: ["Campaign", Megaphone],
@@ -95,9 +107,12 @@ async function compress(file) {
     throw Error("Gambar terlalu besar. Pilih foto yang lebih kecil.");
   return image;
 }
-function Editor({ draft, close, save, busy, error }) {
+function Editor({ products, draft, close, save, busy, error }) {
   const { kind, initial, remove } = draft;
   const [row, set] = useState({
+    ...(kind === "order"
+      ? { quantity: 1, paid: 0, cost: 0, expense: 0, payment: "Belum bayar" }
+      : {}),
     ...initial,
     variants: initial.variants?.join(", ") || "",
   });
@@ -117,7 +132,13 @@ function Editor({ draft, close, save, busy, error }) {
     set((prev) => ({ ...prev, [k]: value }));
   }
   const title =
-    (remove ? "Hapus " : row.id ? "Edit " : "Tambah ") + label[kind];
+    (remove
+      ? kind === "order"
+        ? "Arsipkan "
+        : "Hapus "
+      : row.id
+        ? "Edit "
+        : "Tambah ") + label[kind];
   const product = kind === "product",
     order = kind === "order",
     banner = kind === "banner";
@@ -193,8 +214,17 @@ function Editor({ draft, close, save, busy, error }) {
         </div>
         {remove ? (
           <p>
-            Hapus <strong>{row.name}</strong> dari toko? Data yang dihapus tidak
-            bisa dikembalikan.
+            {order ? (
+              <>
+                Arsipkan <strong>{row.name}</strong>? Pesanan dikeluarkan dari
+                perhitungan stok dan omzet. Kamu bisa memulihkannya di Riwayat.
+              </>
+            ) : (
+              <>
+                Hapus <strong>{row.name}</strong> dari toko? Data yang dihapus
+                tidak bisa dikembalikan.
+              </>
+            )}
           </p>
         ) : (
           <>
@@ -205,6 +235,10 @@ function Editor({ draft, close, save, busy, error }) {
                 value={row.service}
                 onChange={(e) => {
                   update("service", Number(e.target.value));
+                  if (order) {
+                    update("productId", "");
+                    update("productName", "");
+                  }
                   if (product && row.status === "Pre-Order")
                     update("status", "Tersedia");
                 }}
@@ -230,6 +264,30 @@ function Editor({ draft, close, save, busy, error }) {
               banner && !row.id ? 18 : 90,
             )}
             {banner && field("subtitle", "Judul baris kedua", "text", 20)}
+            {order && (
+              <OrderFields row={row} update={update} products={products} />
+            )}
+            {product && (
+              <label>
+                Stok awal / kapasitas unit
+                <input
+                  type="number"
+                  placeholder="Kosongkan untuk stok manual"
+                  min={0}
+                  max={999999}
+                  value={row.stock ?? ""}
+                  onChange={(e) =>
+                    update(
+                      "stock",
+                      e.target.value === "" ? null : Number(e.target.value),
+                    )
+                  }
+                />
+                <small>
+                  Isi jumlah total sebelum dikurangi pesanan terkait.
+                </small>
+              </label>
+            )}
             {(product || order) && (
               <>
                 {field(
@@ -334,7 +392,9 @@ function Editor({ draft, close, save, busy, error }) {
             disabled={busy || processing || !!problem}
           >
             {remove
-              ? "Hapus"
+              ? order
+                ? "Arsipkan"
+                : "Hapus"
               : processing
                 ? "Memproses…"
                 : busy
@@ -452,7 +512,13 @@ function Stat({ title, value, icon: Icon, tint, detail, onClick }) {
 }
 function Overview({ data, scope, edit, go }) {
   const active = (x) => scope < 0 || scope === x.service;
-  const products = data.product.filter(active),
+  const products = data.product
+      .filter(active)
+      .map((p) =>
+        p.available === 0 && p.status === "Tersedia"
+          ? { ...p, status: "Tidak Tersedia" }
+          : p,
+      ),
     orders = data.order
       .filter(active)
       .sort((a, b) => b.date.localeCompare(a.date));
@@ -599,12 +665,13 @@ function Overview({ data, scope, edit, go }) {
       </div>
       <p className="note">
         Catat pesanan WhatsApp secara manual. Omzet dihitung dari total pesanan
-        selesai untuk seluruh periode di browser ini.
+        selesai untuk seluruh periode.
       </p>
     </>
   );
 }
 export default function Dashboard() {
+  const [invoice, showInvoice] = useState(null);
   const [session, set] = useState(null),
     [busy, wait] = useState(false),
     [error, warn] = useState(""),
@@ -614,6 +681,13 @@ export default function Dashboard() {
     [query, search] = useState(""),
     [status, limit] = useState(""),
     [message, tell] = useState("");
+  function setInvoiceFromLedger(rows) {
+    showInvoice((current) =>
+      current
+        ? rows.find((x) => x.id === current.id && !x.archived) || null
+        : null,
+    );
+  }
   async function send(body) {
     wait(true);
     warn("");
@@ -623,13 +697,20 @@ export default function Dashboard() {
       change(null);
       if (body?.kind) {
         tell(
-          body.action === "remove" ? "Data dihapus." : "Perubahan tersimpan.",
+          body.action === "import"
+            ? value.imported + " pesanan baru diimpor."
+            : body.action === "remove" && body.kind === "order"
+              ? "Pesanan diarsipkan."
+              : body.action === "remove"
+                ? "Data dihapus."
+                : "Perubahan tersimpan.",
         );
         search("");
         limit("");
-        if (scope >= 0 && body.row.service !== scope) filter(-1);
+        if (scope >= 0 && body.row?.service !== scope) filter(-1);
       }
       if (body?.action === "logout") {
+        showInvoice(null);
         go("overview");
         filter(-1);
       }
@@ -657,7 +738,53 @@ export default function Dashboard() {
       return () => clearTimeout(t);
     }
   }, [message]);
+  useEffect(() => {
+    if (!session?.store || session.localPreview || busy) return;
+    let canceled = false,
+      reading = false;
+    async function sync() {
+      if (reading || document.hidden || canceled) return;
+      reading = true;
+      try {
+        const result = await readLedger(session.revision);
+        if (!canceled) {
+          set((previous) =>
+            previous === session ? mergeLedger(previous, result) : previous,
+          );
+          if (!result.unchanged) setInvoiceFromLedger(result.rows);
+        }
+      } catch (e) {
+        if (!canceled) {
+          if (e.status === 401) {
+            set({ store: null, setup: false });
+            change(null);
+            showInvoice(null);
+            warn("Sesi berakhir. Masuk kembali.");
+          } else
+            set((previous) =>
+              previous === session
+                ? { ...previous, syncError: true }
+                : previous,
+            );
+        }
+      } finally {
+        reading = false;
+      }
+    }
+    const timer = setInterval(sync, 15000);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      canceled = true;
+      clearInterval(timer);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [session, busy]);
   function go(k, s = "") {
+    if (k === "calendar") filter(1);
+    else if (k === "history") filter(-1);
+    else if (tab === "calendar") filter(-1);
     select(k);
     limit(s);
     search("");
@@ -696,9 +823,17 @@ export default function Dashboard() {
   const list = (data[tab] || []).filter(
     (x) =>
       (scope < 0 || x.service === scope) &&
-      (!status || status === x.status) &&
-      x.name.toLowerCase().includes(query.toLowerCase().trim()),
+      (!status ||
+        status ===
+          (x.available === 0 && x.status === "Tersedia"
+            ? "Tidak Tersedia"
+            : x.status)) &&
+      [x.name, x.invoice, x.productName]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.toLowerCase().trim()),
   );
+  const hasLedger = session.revision != null || session.localPreview;
   const options = tab === "product" ? statuses : tab === "order" ? stages : [];
   return (
     <div className="dash" onErrorCapture={fallback}>
@@ -729,12 +864,6 @@ export default function Dashboard() {
         </div>
       </aside>
       <main>
-        {session.unreadable && (
-          <p role="alert">
-            Tidak dapat membuka pesanan di browser ini. Data omzet tidak
-            tersedia.
-          </p>
-        )}
         {session.localPreview && (
           <p className="note">
             Mode lokal • Perubahan admin hanya tersimpan di browser ini.
@@ -742,30 +871,73 @@ export default function Dashboard() {
         )}
         <div className="dashTitle">
           <div>
-            <small>Dashboard admin</small>
+            <small>Dashboard admin 3.0</small>
             <h2>{menu[tab][0]}</h2>
           </div>
-          <div className="scopes">
-            {["Semua", "Jastip", "Rental"].map((s, i) => (
-              <button
-                key={s}
-                aria-pressed={scope === i - 1}
-                onClick={() => {
-                  filter(i - 1);
-                  limit("");
-                  search("");
-                }}
-              >
-                {i === 1 ? (
-                  <ShoppingBag />
-                ) : i === 2 ? (
-                  <BatteryCharging />
-                ) : null}
-                {s}
-              </button>
-            ))}
-          </div>
+          {!["calendar", "history"].includes(tab) && (
+            <div className="scopes">
+              {["Semua", "Jastip", "Rental"].map((s, i) => (
+                <button
+                  key={s}
+                  aria-pressed={scope === i - 1}
+                  onClick={() => {
+                    filter(i - 1);
+                    limit("");
+                    search("");
+                  }}
+                >
+                  {i === 1 ? (
+                    <ShoppingBag />
+                  ) : i === 2 ? (
+                    <BatteryCharging />
+                  ) : null}
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+        {!session.localPreview && (
+          <div className="syncBar">
+            <span className={session.syncError ? "offline3" : ""}>
+              {session.syncError
+                ? "Sinkronisasi terputus"
+                : "Tersinkron • " +
+                  new Date(session.synced).toLocaleTimeString("id-ID", {
+                    timeZone: "Asia/Jakarta",
+                  }) +
+                  " WIB"}
+            </span>
+            <button disabled={busy} onClick={() => send()}>
+              <RefreshCw size={14} />
+              Sinkronkan
+            </button>
+          </div>
+        )}
+        {session.hasLegacy && (
+          <div className="tip3 mb-4">
+            <b>Catatan lama terdeteksi di browser ini</b>
+            <p className="note mb-2">
+              Impor ke akun admin agar perangkat lain bisa melihatnya. Salinan
+              lama tetap disimpan. Pesanan dengan ID yang sama dilewati.
+            </p>
+            <button
+              className="btn dark"
+              disabled={busy}
+              onClick={() => send({ kind: "order", action: "import" })}
+            >
+              Impor pesanan lama
+            </button>
+          </div>
+        )}
+        {session.syncError && (
+          <p role="alert" className="mb-4">
+            Periksa koneksi dan sinkronkan ulang.{" "}
+            {session.synced
+              ? "Angka di bawah adalah data terakhir yang berhasil dimuat."
+              : "Transaksi belum dapat ditampilkan."}
+          </p>
+        )}
         {message && (
           <div className="dashNotice" role="status">
             <Check />
@@ -773,7 +945,22 @@ export default function Dashboard() {
           </div>
         )}
         {error && !draft && <p role="alert">{error}</p>}
-        {tab === "overview" ? (
+        {!hasLedger &&
+        ["overview", "report", "calendar", "history", "order"].includes(tab) ? (
+          <section className="dashCard">
+            Laporan ditunda sampai koneksi kembali. Produk dan konten masih bisa
+            dikelola.
+          </section>
+        ) : tab === "calendar" ? (
+          <Calendar data={data} edit={edit} />
+        ) : tab === "report" ? (
+          <Report
+            rows={data.order.filter((r) => scope < 0 || r.service === scope)}
+            invoice={showInvoice}
+          />
+        ) : tab === "history" ? (
+          <History data={data} send={send} busy={busy} />
+        ) : tab === "overview" ? (
           <Overview data={data} scope={scope} edit={edit} go={go} />
         ) : (
           <>
@@ -783,7 +970,11 @@ export default function Dashboard() {
                   <Search />
                   <input
                     type="search"
-                    placeholder={"Cari " + label[tab] + "…"}
+                    placeholder={
+                      tab === "order"
+                        ? "Cari invoice atau pesanan…"
+                        : "Cari " + label[tab] + "…"
+                    }
                     aria-label="Cari data"
                     value={query}
                     onChange={(e) => search(e.target.value)}
@@ -809,8 +1000,8 @@ export default function Dashboard() {
               {tab === "order" && (
                 <p className="note mb-4">
                   Masukkan total pesanan dari WhatsApp secara manual. Gunakan
-                  referensi tanpa data pribadi. Pesanan hanya tersimpan di
-                  browser ini dan akan hilang jika data situs dihapus.
+                  referensi tanpa data pribadi. Hanya pesanan yang ditautkan ke
+                  produk dengan stok terisi yang memengaruhi persediaan.
                 </p>
               )}
               {!list.length && (
@@ -823,6 +1014,19 @@ export default function Dashboard() {
                   )}
                   <div className="recordTitle">
                     <b>{row.name}</b>
+                    {tab === "order" && (
+                      <small>
+                        {row.invoice} • {row.payment}{" "}
+                        {row.productName &&
+                          " • " + row.productName + " × " + row.quantity}
+                      </small>
+                    )}
+                    {tab === "product" && row.stock != null && (
+                      <small>
+                        Tersisa {row.available ?? row.stock} / {row.stock}
+                        {row.rent ? " hari ini" : ""}
+                      </small>
+                    )}
                     <small>
                       {names[row.service]}
                       {tab === "order"
@@ -841,10 +1045,24 @@ export default function Dashboard() {
                         {money(row.price)}
                         {row.rent ? " / hari" : ""}
                       </b>
-                      <small>{row.status}</small>
+                      <small>
+                        {row.available === 0 && row.status === "Tersedia"
+                          ? "Stok habis"
+                          : row.status}
+                      </small>
                     </div>
                   )}
                   <div className="flex gap-2 recordActions">
+                    {tab === "order" && (
+                      <button
+                        className="round"
+                        aria-label={"Invoice " + row.name}
+                        title="Lihat invoice"
+                        onClick={() => showInvoice(row)}
+                      >
+                        <ReceiptText />
+                      </button>
+                    )}
                     <button
                       aria-label={"Edit " + row.name}
                       className="round"
@@ -866,8 +1084,10 @@ export default function Dashboard() {
           </>
         )}
       </main>
+      {invoice && <Invoice row={invoice} close={() => showInvoice(null)} />}
       {draft && (
         <Editor
+          products={data.product}
           draft={draft}
           busy={busy}
           error={error}

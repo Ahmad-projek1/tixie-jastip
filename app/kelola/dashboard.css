@@ -841,3 +841,320 @@
     font-size: 10px;
   }
 }
+.syncBar,
+.syncBar button,
+.ledger3 .linkPink,
+.pair,
+.figures3,
+.controls3,
+.plot3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.syncBar {
+  font-size: 12px;
+  color: #76616e;
+  margin: -9px 0 16px;
+  justify-content: space-between;
+}
+.syncBar span:before {
+  content: "";
+  display: inline-block;
+  background: #20b783;
+  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+}
+.syncBar .offline3:before {
+  background: #e3516d;
+}
+.syncBar button {
+  font-weight: 800;
+  color: #b72364;
+}
+.ledger3 {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: 100%;
+  overflow-wrap: anywhere;
+}
+.ledger3 .btn,
+.tip3 .btn {
+  height: 40px;
+  padding: 0 17px;
+  font-size: 13px;
+}
+.tip3 {
+  background: #ffeaf3;
+  border: 1px solid #f7cfe0;
+  border-radius: 16px;
+  padding: 14px;
+  line-height: 1.65;
+}
+.tip3 .linkPink {
+  margin-top: 6px;
+}
+.pair > * {
+  flex: 1;
+  min-width: 0;
+}
+.pair {
+  gap: 12px;
+  align-items: flex-end;
+}
+.controls3 {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.controls3 select,
+.controls3 input {
+  height: 42px;
+  padding: 5px 14px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.controls3 input {
+  margin-right: auto;
+  min-width: 0;
+}
+.figures3 {
+  margin: 16px 0 23px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.figures3 div {
+  padding: 16px;
+  background: #fff1f7;
+  border-radius: 17px;
+  display: grid;
+  gap: 6px;
+}
+.figures3 div:last-child {
+  background: #e4f9f2;
+}
+.figures3 b {
+  font-size: clamp(15px, 1.6vw, 23px);
+  letter-spacing: -0.04em;
+  font-weight: 800;
+}
+.plot3 {
+  height: 145px;
+  align-items: flex-end;
+  justify-content: space-around;
+  overflow-x: auto;
+  padding-top: 15px;
+  gap: 4px;
+}
+.plot3 div {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: flex-end;
+  flex-direction: column;
+  flex: 1;
+  min-width: 14px;
+}
+.plot3 i {
+  width: 88%;
+  max-width: 46px;
+  border-radius: 6px 6px 1px 1px;
+  background: #f8659e;
+}
+.plot3 small {
+  font-size: 10px;
+}
+.week3 {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  text-align: center;
+  margin: 20px 0;
+}
+.week3 button {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  align-items: center;
+  justify-content: center;
+  background: #fff6fa;
+  border-radius: 12px;
+  min-height: 65px;
+  font-weight: 800;
+}
+.week3 button:has(small) {
+  background: #ffdeec;
+}
+.week3 button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.week3 button[aria-pressed="true"] small {
+  color: white;
+}
+.week3 button:hover {
+  outline: 1px solid #ff84b3;
+}
+.invoice3 {
+  overflow-wrap: anywhere;
+}
+.invoice3 .logo {
+  margin: 0;
+}
+.bill3 {
+  border-block: 1px dashed #dfa4bc;
+  padding-block: 19px;
+  margin: 20px 0;
+}
+.dash .sideLinks button {
+  padding-block: 10px;
+}
+@media (max-width: 780px) {
+  .figures3 {
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+  .figures3 div {
+    padding: 12px;
+  }
+  .week3 {
+    gap: 4px;
+  }
+  .week3 button {
+    padding: 3px;
+    min-height: 45px;
+    font-size: 12px;
+  }
+  .week3 small {
+    font-size: 10px;
+  }
+  .week3 span {
+    display: none;
+  }
+  .controls3 .btn,
+  .ledger3 .btn {
+    font-size: 12px;
+    padding: 0 12px;
+  }
+  .ledger3 .row h3 {
+    font-size: 19px;
+  }
+  .ledger3 .linkPink {
+    gap: 4px;
+  }
+  .ledger3 .row {
+    flex-wrap: wrap;
+  }
+  .plot3 {
+    justify-content: flex-start;
+  }
+  .dash .sideLinks button {
+    padding: 5px 1px;
+    font-size: 10px;
+  }
+  .sideLinks {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .syncBar {
+    font-size: 11px;
+  }
+  .dash .recordActions {
+    gap: 4px;
+  }
+  .recordActions button {
+    width: 30px;
+    height: 30px;
+  }
+}
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  body,
+  .dash {
+    background: white !important;
+    display: block !important;
+  }
+  .dash aside,
+  .syncBar,
+  .dashTitle,
+  .dashNotice,
+  .controls3,
+  dialog button,
+  .tip3 {
+    display: none !important;
+  }
+  body:has(.invoice3[open]) .dash main {
+    display: none !important;
+  }
+  dialog.invoice3[open] {
+    position: static;
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    box-shadow: none;
+    overflow: visible;
+  }
+  dialog::backdrop {
+    background: transparent;
+    backdrop-filter: none;
+  }
+  .dash main {
+    padding: 0;
+  }
+  .plot3 {
+    overflow: visible;
+    print-color-adjust: exact;
+  }
+  .record,
+  .recent {
+    break-inside: avoid;
+  }
+}
+.plot3 {
+  justify-content: space-between;
+  overflow: visible;
+  gap: 3px;
+}
+.plot3 div {
+  min-width: 0;
+}
+@media (max-width: 780px) {
+  .plot3:has(div:nth-child(28)) {
+    gap: 2px;
+  }
+  .plot3:has(div:nth-child(28)) small {
+    font-size: 9px;
+  }
+  .plot3:has(div:nth-child(28)) div:not(:nth-child(5n + 1)) small {
+    visibility: hidden;
+  }
+  .plot3:has(div:nth-child(12)):not(:has(div:nth-child(28))) small {
+    font-size: 8px;
+  }
+}
+.dash .syncBar button:disabled {
+  opacity: 0.5;
+}
+@media print {
+  .dash:has(.invoice3[open]) {
+    min-height: auto;
+  }
+  dialog.invoice3[open] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    max-width: 100%;
+    height: auto;
+  }
+  .dash:has(#report3) .dashTitle {
+    display: flex !important;
+  }
+  .dash:has(#report3) .scopes button[aria-pressed="false"] {
+    display: none;
+  }
+}
+.plot3 small {white-space:nowrap;overflow-wrap:normal}

@@ -222,7 +222,9 @@ function Product({ p, add, wa }) {
     [date, T] = useState(""),
     [variant, V] = useState(p.variants[0] || "");
   let row = { p, qty, variant, days, date },
-    ok = !p.rent || date >= today();
+    ok = p.rent
+      ? date >= today()
+      : p.status === "Pre-Order" || p.available == null || qty <= p.available;
   return (
     <div className="flow">
       <div className="flex items-center gap-4">
@@ -302,6 +304,12 @@ function Product({ p, add, wa }) {
             Jumlah {p.rent ? "unit" : "produk"}
             <Counter n={qty} set={Q} label="jumlah" />
           </div>
+          {p.available != null && (
+            <p className="note">
+              Tersisa {p.available} unit
+              {p.rent ? " hari ini. Tanyakan jadwal lain ke admin." : "."}
+            </p>
+          )}
           {p.rent && (
             <details>
               <summary>Ketentuan sewa</summary>
@@ -322,7 +330,9 @@ function Product({ p, add, wa }) {
               ? p.rent
                 ? "Jadwal dan ketersediaan unit dikonfirmasi admin."
                 : "Belum termasuk ongkir. Harga akhir dikonfirmasi admin."
-              : "Pilih tanggal mulai hari ini atau setelahnya."}
+              : p.rent
+                ? "Pilih tanggal mulai hari ini atau setelahnya."
+                : "Jumlah melebihi stok yang tersedia."}
           </p>
           <div className="flex gap-2">
             <button
@@ -623,6 +633,11 @@ export default function Shop({ mode, data, phone }) {
     return (
       !p ||
       p.status === "Tidak Tersedia" ||
+      (!p.rent &&
+        p.status !== "Pre-Order" &&
+        p.available != null &&
+        cart.filter((x) => x.p.id === p.id).reduce((n, x) => n + x.qty, 0) >
+          p.available) ||
       p.price !== r.p.price ||
       p.name !== r.p.name ||
       p.status !== r.p.status ||

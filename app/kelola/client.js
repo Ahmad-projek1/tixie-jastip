@@ -63,43 +63,89 @@ function editPreview(store, body) {
   localStorage.setItem("tixies-local-admin", JSON.stringify(next));
   return { localPreview: true, store: next };
 }
+function legacy() {
+  try {
+    const vault = localStorage.getItem(key);
+    return vault && localStorage.getItem(key + "-migrated") !== vault
+      ? vault
+      : null;
+  } catch {
+    return null;
+  }
+}
+export function mergeLedger(session, ledger) {
+  const next = { ...session, synced: Date.now(), syncError: false };
+  if (ledger.unchanged) return next;
+  if (!Array.isArray(ledger.rows)) throw Error("Data transaksi tidak lengkap.");
+  const order = ledger.rows.filter((r) => !r.archived);
+  const product = session.store.product.map((p) => {
+    if (p.stock == null) return p;
+    const today = new Date(Date.now() + 25200000).toISOString().slice(0, 10);
+    const used = order
+      .filter(
+        (r) =>
+          r.productId === p.id &&
+          (p.rent
+            ? r.status === "Diproses" && r.start <= today && today <= r.end
+            : ["Diproses", "Selesai"].includes(r.status)),
+      )
+      .reduce((n, r) => n + r.quantity, 0);
+    return { ...p, available: Math.max(0, p.stock - used) };
+  });
+  return {
+    ...next,
+    revision: ledger.revision,
+    imported: ledger.imported,
+    store: {
+      ...session.store,
+      order,
+      product,
+      archive: ledger.rows.filter((r) => r.archived),
+      events: ledger.events,
+    },
+  };
+}
+export const readLedger = (since) =>
+  call({ kind: "order", action: "load", since });
+export const backup = () => call({ kind: "order", action: "backup" });
 export async function adminRequest(body, previous) {
   if (previous?.localPreview && body?.kind)
     return editPreview(previous.store, body);
   if (body?.kind === "order") {
-    if (previous.unreadable)
-      throw Error(
-        "Pesanan di browser ini tidak bisa dibuka. Periksa konfigurasi admin.",
-      );
-    if ((localStorage.getItem(key) || "") !== previous.vault)
-      throw Error("Pesanan berubah di tab lain. Muat ulang halaman.");
-    const value = await call({ ...body, vault: previous.vault });
-    localStorage.setItem(key, value.vault);
+    const importing = body.action === "import";
+    const vault = importing ? legacy() : undefined;
+    if (importing && !vault) throw Error("Tidak ada data lama untuk diimpor.");
+    const result = await call({ ...body, vault });
+    if (importing) {
+      try {
+        localStorage.setItem(key + "-migrated", vault);
+      } catch {
+        /* UUID transaksi mencegah impor ulang. */
+      }
+    }
     return {
-      ...previous,
-      vault: value.vault,
-      store: { ...previous.store, order: value.rows },
+      ...mergeLedger(previous, result),
+      hasLegacy: importing ? false : previous.hasLegacy,
     };
   }
   if (body) await call(body.kind ? toRecord(body) : body);
   if (body?.action === "logout") return { store: null, setup: false };
   const data = await call();
   if (!data.products) return { setup: !!data.setup, store: null };
-  const store = { ...catalog(data), order: [] };
+  const store = { ...catalog(data), order: [], archive: [], events: [] };
   if (data.localPreview)
     return {
-      store:
-        JSON.parse(localStorage.getItem("tixies-local-admin") || "null") ||
-        store,
+      store: {
+        ...store,
+        ...JSON.parse(localStorage.getItem("tixies-local-admin") || "null"),
+      },
       localPreview: true,
     };
+  const base = { store, hasLegacy: !!legacy() };
   try {
-    const vault = localStorage.getItem(key) || "";
-    if (vault)
-      store.order = (await call({ kind: "order", action: "load", vault })).rows;
-    return { store, vault };
+    return mergeLedger(base, await readLedger());
   } catch (error) {
     if (error.status === 401) throw error;
-    return { store, unreadable: true };
+    return { ...base, syncError: true };
   }
 }
