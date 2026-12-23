@@ -546,20 +546,17 @@
     font-size: 11px;
   }
 }
-@media (max-width: 960px) {
+@media (max-width: 1023px) {
   .dash {
     display: block;
   }
   .dash aside {
-    height: auto;
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    gap: 12px;
-    padding: 14px 3% 0;
-    position: relative;
-    border-bottom: 1px solid var(--line);
-    border-right: none;
+    display: none !important;
+  }
+}
+@media (max-width: 960px) {
+  .dash {
+    display: block;
   }
   .dash .logo {
     margin: 0;

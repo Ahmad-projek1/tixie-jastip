@@ -23,6 +23,7 @@ import {
   SlidersHorizontal,
   Star,
   ArrowUp,
+  MoonStar,
 } from "lucide-react";
 import { Sticker } from "./art";
 import { photo, fallback } from "./common";
@@ -169,7 +170,19 @@ function Counter({ n, set, label }) {
     </div>
   );
 }
-function WA({ href, children, disabled = false }) {
+function WA({ href, children, disabled = false, resting = false, onRestClick }) {
+  if (resting && !disabled) {
+    return (
+      <button
+        type="button"
+        onClick={onRestClick}
+        className="btn bg-zinc-700! hover:bg-zinc-600! text-white"
+      >
+        <MoonStar size={16} />
+        {children} · Toko Sedang Rehat
+      </button>
+    );
+  }
   return (
     <a
       className="btn dark"
@@ -216,7 +229,7 @@ function Dialog({ title, close, children }) {
     </dialog>
   );
 }
-function Product({ p, add, wa }) {
+function Product({ p, add, wa, resting = false, onRestClick }) {
   let [qty, Q] = useState(1),
     [days, D] = useState(1),
     [date, T] = useState(""),
@@ -244,7 +257,11 @@ function Product({ p, add, wa }) {
         </div>
       </div>
       {p.status === "Tidak Tersedia" ? (
-        <WA href={wa("Kapan " + p.name + " tersedia lagi?")}>
+        <WA
+          href={wa("Kapan " + p.name + " tersedia lagi?")}
+          resting={resting}
+          onRestClick={onRestClick}
+        >
           Tanya ketersediaan
         </WA>
       ) : (
@@ -344,7 +361,12 @@ function Product({ p, add, wa }) {
               <ShoppingCart />
               <Plus size={15} />
             </button>
-            <WA disabled={!ok} href={ok ? order(wa, [row]) : undefined}>
+            <WA
+              disabled={!ok}
+              href={ok ? order(wa, [row]) : undefined}
+              resting={resting}
+              onRestClick={onRestClick}
+            >
               {p.rent ? "Sewa" : "Pesan"} via WhatsApp
             </WA>
           </div>
@@ -645,8 +667,109 @@ export default function Shop({ mode, data, phone }) {
       (p.rent && r.date < today())
     );
   });
+  const [storeStatus, setStoreStatus] = useState("open");
+  const isStoreResting = storeStatus === "rest";
+  const [restModalOpen, setRestModalOpen] = useState(false);
+  const [restModalVisible, setRestModalVisible] = useState(false);
+  const [restModalReason, setRestModalReason] = useState("visit");
+
+  useEffect(() => {
+    const readStatus = () => {
+      try {
+        const s = localStorage.getItem("tixie_store_status");
+        const isRest = s === "rest";
+        setStoreStatus(isRest ? "rest" : "open");
+        if (isRest && !sessionStorage.getItem("tixie_rest_dismissed")) {
+          setRestModalReason("visit");
+          setRestModalOpen(true);
+          requestAnimationFrame(() => setRestModalVisible(true));
+        } else if (!isRest) {
+          setRestModalOpen(false);
+          setRestModalVisible(false);
+        }
+      } catch {
+        setStoreStatus("open");
+      }
+    };
+    readStatus();
+    window.addEventListener("storage", readStatus);
+    return () => window.removeEventListener("storage", readStatus);
+  }, []);
+
+  function triggerRestOrderModal() {
+    M("");
+    setRestModalReason("order");
+    setRestModalOpen(true);
+    requestAnimationFrame(() => setRestModalVisible(true));
+  }
+
+  function dismissRestModal() {
+    try {
+      sessionStorage.setItem("tixie_rest_dismissed", "1");
+    } catch {
+      // ignore storage errors
+    }
+    setRestModalVisible(false);
+    setTimeout(() => setRestModalOpen(false), 250);
+  }
+
   return (
     <div onErrorCapture={fallback}>
+      {restModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rest-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) dismissRestModal();
+          }}
+          className={
+            "fixed inset-0 z-50 bg-zinc-950/50 backdrop-blur-sm flex items-center justify-center p-4 transition-opacity duration-300 ease-out " +
+            (restModalVisible ? "opacity-100" : "opacity-0")
+          }
+        >
+          <div
+            className={
+              "bg-white rounded-3xl border border-pink-100 shadow-2xl max-w-md w-full p-6 sm:p-8 text-center relative overflow-hidden transform transition-all duration-300 ease-out " +
+              (restModalVisible
+                ? "scale-100 opacity-100"
+                : "scale-95 opacity-0")
+            }
+          >
+            <button
+              type="button"
+              aria-label="Tutup pemberitahuan toko rehat"
+              onClick={dismissRestModal}
+              className="absolute top-4 right-4 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-zinc-500 hover:bg-pink-50 hover:text-zinc-900 transition-colors"
+            >
+              <X size={20} />
+            </button>
+            <div className="bg-pink-50 border border-pink-100 w-16 h-16 rounded-full mx-auto flex items-center justify-center mb-5">
+              <MoonStar size={28} className="text-pink-600 animate-pulse" />
+            </div>
+            <h2
+              id="rest-modal-title"
+              className="text-xl sm:text-2xl font-extrabold text-zinc-900"
+            >
+              {restModalReason === "order"
+                ? "Maaf, Orderan Lagi Ditutup Sebentar 🌙"
+                : "TIXIE'S Sedang Istirahat Sejenak 🌙"}
+            </h2>
+            <p className="mt-3 text-sm text-zinc-600 leading-relaxed">
+              {restModalReason === "order"
+                ? "Saat ini toko sedang istirahat sehingga pemesanan via WhatsApp belum bisa diproses. Kamu tetap bisa simpan favorit atau cek katalog dulu sampai toko buka kembali ya!"
+                : "Halo Bestie! Tim kami lagi rehat sebentar biar makin fit buat nemenin konser kamu berikutnya. Kamu tetap bisa cek katalog & hitung estimasi harga, pesanannya akan diproses pas toko kembali buka ya!"}
+            </p>
+            <button
+              type="button"
+              onClick={dismissRestModal}
+              className="mt-6 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl min-h-[44px] w-full font-medium active:scale-95 transition-all"
+            >
+              Oke, Tetap Lihat Katalog
+            </button>
+          </div>
+        </div>
+      )}
       {(saveError || cartError) && (
         <p role="alert">
           Browser tidak bisa menyimpan favorit atau keranjang. Perubahan hanya
@@ -679,6 +802,18 @@ export default function Shop({ mode, data, phone }) {
             </div>
           </nav>
           <div className="utilities">
+            {storeStatus === "rest" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRestModalOpen(true);
+                  requestAnimationFrame(() => setRestModalVisible(true));
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-pink-50 border border-pink-200 text-pink-700 px-2.5 py-1 text-xs font-medium hover:bg-pink-100 transition-colors whitespace-nowrap"
+              >
+                🌙 Sedang Rehat
+              </button>
+            )}
             <button
               className="icon"
               aria-label="Cari"
@@ -953,7 +1088,13 @@ export default function Shop({ mode, data, phone }) {
       {modal && (
         <Dialog key={modal} title={modal} close={() => M("")}>
           {modal.startsWith("Detail") && (
-            <Product wa={wa} p={product} add={add} />
+            <Product
+              wa={wa}
+              p={product}
+              add={add}
+              resting={isStoreResting}
+              onRestClick={triggerRestOrderModal}
+            />
           )}
           {modal === "Keranjang" &&
             (cart.length ? (
@@ -991,7 +1132,12 @@ export default function Shop({ mode, data, phone }) {
                     ? "Produk berubah, tidak tersedia, atau tanggal sewa sudah lewat. Hapus dan pilih ulang item tersebut."
                     : "Konfirmasi harga akhir ke admin melalui WhatsApp."}
                 </p>
-                <WA disabled={stale} href={order(wa, cart)}>
+                <WA
+                  disabled={stale}
+                  href={order(wa, cart)}
+                  resting={isStoreResting}
+                  onRestClick={triggerRestOrderModal}
+                >
                   Pesan via WhatsApp
                 </WA>
                 <button onClick={() => M("")}>Lanjut belanja</button>

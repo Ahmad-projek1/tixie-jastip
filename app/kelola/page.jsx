@@ -27,6 +27,8 @@ import {
   LockKeyhole,
   Eye,
   EyeOff,
+  Menu,
+  Moon,
 } from "lucide-react";
 import {
   CalendarRange,
@@ -680,7 +682,26 @@ export default function Dashboard() {
     [draft, change] = useState(null),
     [query, search] = useState(""),
     [status, limit] = useState(""),
-    [message, tell] = useState("");
+    [message, tell] = useState(""),
+    [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false),
+    [storeStatus, setStoreStatus] = useState("open");
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("tixie_store_status");
+      if (saved === "rest" || saved === "open") setStoreStatus(saved);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+  function toggleStoreStatus() {
+    const next = storeStatus === "open" ? "rest" : "open";
+    setStoreStatus(next);
+    try {
+      localStorage.setItem("tixie_store_status", next);
+    } catch {
+      // ignore storage errors
+    }
+  }
   function setInvoiceFromLedger(rows) {
     showInvoice((current) =>
       current
@@ -789,6 +810,7 @@ export default function Dashboard() {
     limit(s);
     search("");
     tell("");
+    setIsMobileMenuOpen(false);
     window.scrollTo(0, 0);
   }
   function edit(
@@ -835,9 +857,128 @@ export default function Dashboard() {
   );
   const hasLedger = session.revision != null || session.localPreview;
   const options = tab === "product" ? statuses : tab === "order" ? stages : [];
+  const statusToggle = (
+    <button
+      type="button"
+      onClick={toggleStoreStatus}
+      aria-pressed={storeStatus === "open"}
+      className={
+        "w-full min-h-[44px] flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium border transition-all duration-200 mb-2 " +
+        (storeStatus === "open"
+          ? "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100/70"
+          : "bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100/70")
+      }
+    >
+      <span className="flex items-center gap-2">
+        {storeStatus === "open" ? (
+          "Toko Aktif Buka 🟢"
+        ) : (
+          <>
+            <Moon size={14} className="text-amber-700" />
+            <span>Toko Sedang Rehat 🌙</span>
+          </>
+        )}
+      </span>
+      <span className="text-[11px] underline">Ubah</span>
+    </button>
+  );
   return (
     <div className="dash" onErrorCapture={fallback}>
-      <aside>
+      {/* Mobile Header Top Bar */}
+      <div className="lg:hidden sticky top-0 z-40 w-full col-span-full bg-white/95 backdrop-blur-sm border-b border-pink-100 px-3 py-2 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-label="Buka menu admin"
+          onClick={() => setIsMobileMenuOpen(true)}
+          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-700 hover:bg-pink-50 transition-colors"
+        >
+          <Menu size={22} />
+        </button>
+        <div className="flex items-center justify-center">
+          <Brand />
+        </div>
+        <a
+          href="/"
+          className="min-h-[44px] inline-flex items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-pink-600 hover:bg-pink-50 transition-colors whitespace-nowrap"
+        >
+          Lihat toko <ExternalLink size={14} />
+        </a>
+      </div>
+
+      {/* Mobile Slide-Over Drawer Backdrop */}
+      {isMobileMenuOpen && (
+        <div
+          className="bg-zinc-950/40 backdrop-blur-sm fixed inset-0 z-50 lg:hidden"
+          onClick={() => setIsMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Mobile Slide-Over Drawer Container */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Menu navigasi admin"
+        className={
+          "lg:hidden fixed inset-y-0 left-0 w-72 max-w-[80vw] bg-white border-r border-pink-100 p-5 z-50 shadow-2xl flex flex-col justify-between overflow-y-auto transform transition-transform duration-300 ease-in-out " +
+          (isMobileMenuOpen ? "translate-x-0" : "-translate-x-full")
+        }
+      >
+        <div>
+          <div className="flex items-center justify-between pb-4 border-b border-pink-100 mb-3">
+            <Brand />
+            <button
+              type="button"
+              aria-label="Tutup menu admin"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-500 hover:bg-pink-50 hover:text-zinc-900 transition-colors"
+            >
+              <X size={20} />
+            </button>
+          </div>
+          <span className="navLabel block mb-2">MENU ADMIN</span>
+          <div className="flex flex-col gap-1">
+            {Object.entries(menu).map(([key, [name, Icon]]) => (
+              <button
+                key={key}
+                type="button"
+                aria-current={tab === key ? "page" : undefined}
+                onClick={() => go(key)}
+                className={
+                  "w-full min-h-[44px] flex items-center gap-3 px-3 rounded-xl text-sm font-medium transition-colors text-left " +
+                  (tab === key
+                    ? "bg-zinc-900 text-white"
+                    : "text-zinc-700 hover:bg-pink-50")
+                }
+              >
+                <Icon size={18} />
+                {name}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="pt-4 mt-4 border-t border-pink-100 space-y-2">
+          {statusToggle}
+          <a
+            href="/"
+            className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-pink-100 text-sm font-medium text-zinc-700 hover:bg-pink-50"
+          >
+            <ExternalLink size={16} />
+            Lihat toko
+          </a>
+          <button
+            type="button"
+            onClick={() => send({ action: "logout" })}
+            className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-rose-200 text-sm font-medium text-rose-600 hover:bg-rose-50"
+          >
+            <LogOut size={16} />
+            Keluar
+          </button>
+        </div>
+      </div>
+
+      {/* Desktop Permanent Sidebar */}
+      <aside className="hidden lg:flex flex-col">
         <Brand />
         <span className="navLabel">MENU ADMIN</span>
         <div className="sideLinks">
@@ -853,6 +994,7 @@ export default function Dashboard() {
           ))}
         </div>
         <div className="sideActions">
+          {statusToggle}
           <a href="/">
             <ExternalLink />
             Lihat toko
