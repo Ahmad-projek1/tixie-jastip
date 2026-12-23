@@ -22,13 +22,94 @@ async fn db() -> Result<tokio_postgres::Client, ErrCode> {
     });
     Ok(c)
 }
+// Both adapters use the same transactional SQL functions. Only the API holds the service key.
+async fn rpc(name: &str, arg: Value) -> Result<Value, ErrCode> {
+    if let Ok(base) = config("SUPABASE_URL") {
+        let key = config("SUPABASE_SERVICE_KEY")?;
+        let mut req = reqwest::Client::new()
+            .post(format!("{base}/rest/v1/rpc/{name}"))
+            .header("apikey", &key)
+            .timeout(std::time::Duration::from_secs(18));
+        if !key.starts_with("sb_secret_") {
+            req = req.bearer_auth(key);
+        }
+        let body = if name == "tixie_catalog" {
+            json!({"kind":arg})
+        } else {
+            json!({"payload":arg})
+        };
+        req.json(&body)
+            .send()
+            .await
+            .map_err(|_| BAD)?
+            .error_for_status()
+            .map_err(|_| BAD)?
+            .json()
+            .await
+            .map_err(|_| BAD)
+    } else {
+        let client = db().await?;
+        let response = if name == "tixie_catalog" {
+            client
+                .query_one(
+                    "select public.tixie_catalog($1)",
+                    &[&arg.as_str().ok_or(BAD)?],
+                )
+                .await
+        } else {
+            client
+                .query_one("select public.tixie_ledger($1)", &[&arg])
+                .await
+        };
+        Ok(response.map_err(|_| BAD)?.get(0))
+    }
+}
+async fn ledger(
+    h: HeaderMap,
+    Json(payload): Json<Value>,
+) -> Result<impl axum::response::IntoResponse, ErrCode> {
+    if h.get("authorization").and_then(|v| v.to_str().ok())
+        != Some(&format!("Bearer {}", config("CATALOG_TOKEN")?))
+    {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    if !matches!(
+        payload["action"].as_str(),
+        Some("load" | "save" | "remove" | "restore" | "import" | "backup")
+    ) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok((
+        [("cache-control", "private, no-store")],
+        Json(rpc("tixie_ledger", payload).await?),
+    ))
+}
+async fn inventory(
+    kind: &str,
+    sku: &str,
+    item: &Value,
+    delete: bool,
+) -> Result<StatusCode, ErrCode> {
+    let result = rpc(
+        "tixie_ledger",
+        json!({"action":"inventory","table":kind,"sku":sku,"row":item,"remove":delete}),
+    )
+    .await?;
+    if result["ok"] == true {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(StatusCode::CONFLICT)
+    }
+}
 async fn catalog(
     axum::extract::Path(kind): axum::extract::Path<String>,
 ) -> Result<Json<Vec<Value>>, ErrCode> {
     if !matches!(kind.as_str(), "products" | "ads" | "rentals" | "rentalads") {
         return Err(StatusCode::NOT_FOUND);
     }
-    let mut list: Vec<Value> = if let Ok(url) = config("SUPABASE_URL") {
+    let mut list: Vec<Value> = if matches!(kind.as_str(), "products" | "rentals") {
+        serde_json::from_value(rpc("tixie_catalog", json!(kind)).await?).map_err(|_| BAD)?
+    } else if let Ok(url) = config("SUPABASE_URL") {
         let key = config("SUPABASE_SERVICE_KEY")?;
         let request = reqwest::Client::new()
             .get(format!("{url}/rest/v1/{kind}?select=sku,item"))
@@ -130,7 +211,8 @@ async fn main() {
         Router::new()
             .route("/health", get(|| async { "ok" }))
             .route("/{kind}", get(catalog).post(change))
-            .route("/notify", post(notify)),
+            .route("/notify", post(notify))
+            .route("/admin/ledger", post(ledger)),
     )
     .await
     .unwrap();
@@ -204,6 +286,9 @@ async fn change(
                 item["image"] = json!(format!("{url}/storage/v1/object/public/{path}"));
             }
         }
+        if matches!(kind.as_str(), "products" | "rentals") {
+            return inventory(&kind, id, &item, delete).await;
+        }
         let base = format!("{url}/rest/v1/{kind}");
         let req = if delete {
             http.delete(format!("{base}?sku=eq.{id}"))
@@ -224,6 +309,9 @@ async fn change(
             .error_for_status()
             .map_err(|_| BAD)?;
     } else {
+        if matches!(kind.as_str(), "products" | "rentals") {
+            return inventory(&kind, id, &item, delete).await;
+        }
         let c = db().await?;
         if delete {
             c.execute(&format!("delete from {kind} where sku=$1"), &[&id])
