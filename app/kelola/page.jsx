@@ -731,9 +731,13 @@ export default function Dashboard() {
         if (scope >= 0 && body.row?.service !== scope) filter(-1);
       }
       if (body?.action === "logout") {
+        set({ setup: false, store: null });
+        change(null);
         showInvoice(null);
         go("overview");
         filter(-1);
+        window.location.replace("/kelola");
+        return;
       }
     } catch (err) {
       if (err.status === 401) {
