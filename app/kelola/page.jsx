@@ -449,11 +449,11 @@ function Login({ setup, send, busy, error }) {
                 type={visible ? "text" : "password"}
                 required
                 autoComplete={setup ? "new-password" : "current-password"}
-                minLength={12}
+                minLength={setup ? 12 : 1}
                 maxLength={128}
                 value={password}
                 onChange={(e) => set(e.target.value)}
-                placeholder="Minimal 12 karakter"
+                placeholder={setup ? "Minimal 12 karakter" : "Masukkan kata sandi"}
               />
               <button
                 type="button"

@@ -7,6 +7,14 @@ export function isLocalPreview() {
   );
 }
 
+export function requiresAuth() {
+  return Boolean(
+    !isLocalPreview() ||
+    process.env.ADMIN_PASSWORD ||
+    process.env.ADMIN_SETUP === "local",
+  );
+}
+
 export function ready() {
   if (isLocalPreview()) return true;
   return Boolean(

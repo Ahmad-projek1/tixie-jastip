@@ -1,5 +1,5 @@
 import { orders } from "./orders";
-import { ready, isLocalPreview } from "../ready";
+import { ready, isLocalPreview, requiresAuth } from "../ready";
 import sample from "../../sample.json";
 import demo from "../../demo.json";
 import { cookies } from "next/headers";
@@ -22,7 +22,10 @@ const setup = () =>
   !fs.existsSync(file);
 // The signed cookie can be checked by any Vercel instance.
 function sign(payload) {
-  return createHmac("sha256", process.env.CATALOG_TOKEN)
+  return createHmac(
+    "sha256",
+    process.env.CATALOG_TOKEN || process.env.ADMIN_PASSWORD || "local",
+  )
     .update("tixies/admin/v1:")
     .update(process.env.ADMIN_PASSWORD || "local")
     .update(":" + payload)
@@ -62,6 +65,9 @@ const localRentals = [
 ];
 
 export async function GET() {
+  if (!ready()) return json({ error: "Panel belum aktif." }, 503);
+  const id = (await cookies()).get("tixieAdmin")?.value;
+  if (requiresAuth() && !active(id)) return json({ setup: setup() });
   if (isLocalPreview()) {
     return json({
       localPreview: true,
@@ -71,9 +77,6 @@ export async function GET() {
       rentalads: demo.rentalads || [],
     });
   }
-  if (!ready()) return json({ error: "Panel belum aktif." }, 503);
-  const id = (await cookies()).get("tixieAdmin")?.value;
-  if (!active(id)) return json({ setup: setup() });
   const [products, ads, rentals, rentalads] = await Promise.all(
     ["products", "ads", "rentals", "rentalads"].map(async (k) => {
       const r = await fetch(process.env.RUST_API + "/" + k, {
@@ -86,10 +89,6 @@ export async function GET() {
   return json({ products, ads, rentals, rentalads });
 }
 export async function POST(req) {
-  if (isLocalPreview()) {
-    const body = await req.json().catch(() => ({}));
-    return json({ ok: true, localPreview: true });
-  }
   if (!ready()) return json({ error: "Panel belum aktif." }, 503);
   if (req.headers.get("x-tixie") !== "1") return json({}, 403);
   const jar = await cookies(),
@@ -98,8 +97,18 @@ export async function POST(req) {
   if (!input) return json({}, 400);
   const { action, password, kind, record } = input;
   if (action === "logout") {
-    jar.set("tixieAdmin", "", { path: "/kelola", maxAge: 0, httpOnly: true });
-    return json({});
+    jar.set("tixieAdmin", "", {
+      path: "/",
+      maxAge: 0,
+      httpOnly: true,
+      sameSite: "lax",
+    });
+    const res = json({});
+    res.headers.append(
+      "Set-Cookie",
+      "tixieAdmin=; Path=/kelola; Max-Age=0; HttpOnly; SameSite=Lax",
+    );
+    return res;
   }
   if (action === "login" || action === "setup") {
     while (attempts.length && attempts[0] < Date.now() - 60000)
@@ -107,12 +116,21 @@ export async function POST(req) {
     if (attempts.length >= 8)
       return json({ error: "Coba lagi dalam satu menit." }, 429);
     attempts.push(Date.now());
+    const minLength = action === "setup" ? 12 : 1;
     if (
       typeof password !== "string" ||
-      password.length < 12 ||
+      password.length < minLength ||
       password.length > 128
     )
-      return json({ error: "Gunakan 12–128 karakter." }, 400);
+      return json(
+        {
+          error:
+            action === "setup"
+              ? "Gunakan 12–128 karakter."
+              : "Masukkan kata sandi.",
+        },
+        400,
+      );
     if (action === "setup" && setup()) {
       const salt = randomBytes(16).toString("hex");
       fs.writeFileSync(
@@ -145,13 +163,16 @@ export async function POST(req) {
         !!process.env.VERCEL ||
         req.headers.get("x-forwarded-proto") === "https",
       sameSite: "lax",
-      path: "/kelola",
+      path: "/",
       maxAge: 28800,
     });
     return json({});
   }
-  if (!active(id))
+  if (requiresAuth() && !active(id))
     return json({ error: "Sesi berakhir. Muat ulang untuk masuk." }, 401);
+  if (isLocalPreview()) {
+    return json({ ok: true, localPreview: true });
+  }
   if (kind === "order") return orders(input, json);
   if (
     !["products", "ads", "rentals", "rentalads"].includes(kind) ||
